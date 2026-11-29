@@ -1,0 +1,169 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>流量卡小红书配图</title>
+<style>
+  :root{
+    --bg:#FFF5EA; --ink:#1E2640; --sub:#5B6278; --muted:#9097A8;
+    --main:#FF6A3D; --main-d:#E9512A; --yellow:#FFD54A; --mint:#2EC4A0;
+    --card:#FFFFFF; --line:#F1E4D6;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:#ddd;font-family:"Noto Sans CJK SC","WenQuanYi Zen Hei",sans-serif;color:var(--ink)}
+  .page{width:621px;height:828px;position:relative;overflow:hidden;background:var(--bg);margin:20px 0}
+  .dots{position:absolute;inset:0;background-image:radial-gradient(#F3DFC9 1.2px,transparent 1.2px);background-size:18px 18px;opacity:.7}
+  .blob{position:absolute;border-radius:50%;filter:blur(2px)}
+  .inner{position:relative;height:100%;padding:38px 38px 30px;display:flex;flex-direction:column}
+  .pill{display:inline-flex;align-items:center;gap:6px;background:var(--ink);color:#fff;font-size:17px;font-weight:700;padding:7px 16px;border-radius:999px;letter-spacing:1px}
+  .pill.light{background:#fff;color:var(--ink);border:2px solid var(--ink)}
+  .foot{font-size:13px;color:var(--muted);text-align:center;letter-spacing:.5px}
+  .hl{background:linear-gradient(transparent 58%,var(--yellow) 58%,var(--yellow) 92%,transparent 92%);padding:0 4px}
+
+  /* ---------- 图1 封面 ---------- */
+  .p1 .top{display:flex;justify-content:space-between;align-items:center}
+  .p1 .age{background:var(--main);color:#fff;font-weight:700;font-size:18px;padding:8px 14px;border-radius:12px;transform:rotate(4deg);box-shadow:3px 3px 0 var(--ink)}
+  .p1 .kicker{margin-top:46px;font-size:30px;font-weight:700;letter-spacing:1px}
+  .p1 .price{display:flex;align-items:flex-end;margin-top:6px;line-height:1}
+  .p1 .price .n{font-size:190px;font-weight:700;color:var(--main);letter-spacing:-6px;text-shadow:5px 5px 0 var(--ink)}
+  .p1 .price .u{font-size:40px;font-weight:700;margin:0 0 26px 14px}
+  .p1 .flow{margin-top:14px;display:flex;align-items:baseline;gap:14px}
+  .p1 .flow .n{font-size:104px;font-weight:700;line-height:1;letter-spacing:-2px}
+  .p1 .flow .u{font-size:34px;font-weight:700}
+  .p1 .tags{display:flex;gap:12px;margin-top:40px;flex-wrap:wrap}
+  .p1 .tag{background:#fff;border:2.5px solid var(--ink);border-radius:14px;padding:10px 16px;font-size:21px;font-weight:700;box-shadow:3px 3px 0 var(--ink)}
+  .p1 .tag b{color:var(--main)}
+  .p1 .bottom{margin-top:auto;background:var(--ink);color:#fff;border-radius:20px;padding:20px 24px;display:flex;justify-content:space-between;align-items:center}
+  .p1 .bottom .t1{font-size:25px;font-weight:700}
+  .p1 .bottom .t2{font-size:15px;color:#C9CDD8;margin-top:4px}
+  .p1 .bottom .go{background:var(--yellow);color:var(--ink);font-weight:700;font-size:19px;padding:10px 16px;border-radius:12px;white-space:nowrap}
+  .p1 .foot{margin-top:14px}
+
+  /* ---------- 图2 资费明细 ---------- */
+  .h2{font-size:42px;font-weight:700;letter-spacing:2px;margin-top:16px}
+  .h2sub{font-size:18px;color:var(--sub);margin-top:6px}
+  .table{margin-top:18px;background:var(--card);border:2.5px solid var(--ink);border-radius:22px;box-shadow:5px 5px 0 var(--ink);overflow:hidden}
+  .row{display:flex;justify-content:space-between;align-items:center;padding:9px 22px;border-bottom:1.5px dashed var(--line);font-size:19.5px}
+  .row:last-child{border-bottom:none}
+  .row .k{color:var(--sub)}
+  .row .v{font-weight:700}
+  .row .v.big{color:var(--main);font-size:23px}
+  .row .v small{font-size:15px;color:var(--muted);font-weight:400;margin-left:4px}
+  .calc{margin-top:20px;background:var(--main);color:#fff;border-radius:20px;padding:14px 22px;display:flex;align-items:center;justify-content:space-between;border:2.5px solid var(--ink);box-shadow:5px 5px 0 var(--ink)}
+  .calc .l{font-size:18px;font-weight:700;opacity:.95}
+  .calc .f{font-size:22px;font-weight:700;margin-top:4px}
+  .calc .r{text-align:right;line-height:1}
+  .calc .r .n{font-size:46px;font-weight:700}
+  .calc .r .u{font-size:18px;font-weight:700}
+  .p2 .foot{margin-top:auto}
+
+  /* ---------- 图3 办理须知 ---------- */
+  .sec{margin-top:16px}
+  .sec-t{display:inline-block;font-size:24px;font-weight:700;background:var(--yellow);border:2.5px solid var(--ink);border-radius:12px;padding:4px 14px;box-shadow:3px 3px 0 var(--ink)}
+  .fit{display:flex;gap:10px;margin-top:14px}
+  .fit div{flex:1;background:#fff;border:2px solid var(--ink);border-radius:16px;padding:12px 8px;text-align:center;font-size:17px;font-weight:700;line-height:1.45}
+  .fit div span{display:block;font-size:30px;color:var(--main);line-height:1.1;margin-bottom:4px}
+  .list{margin-top:14px;background:#fff;border:2.5px solid var(--ink);border-radius:20px;padding:6px 20px;box-shadow:5px 5px 0 var(--ink)}
+  .li{display:flex;gap:12px;padding:8px 0;border-bottom:1.5px dashed var(--line);font-size:18.5px;line-height:1.45}
+  .li:last-child{border-bottom:none}
+  .li i{flex:none;width:28px;height:28px;border-radius:50%;background:var(--main);color:#fff;font-style:normal;font-weight:700;font-size:16px;display:flex;align-items:center;justify-content:center;margin-top:1px}
+  .li b{color:var(--main-d)}
+  .end{margin-top:auto;text-align:center;font-size:21px;font-weight:700}
+  .end span{color:var(--main)}
+  .p3 .foot{margin-top:6px}
+</style>
+</head>
+<body>
+
+<!-- 图1 封面 -->
+<section class="page p1" id="p1">
+  <div class="dots"></div>
+  <div class="blob" style="width:300px;height:300px;background:#FFE1CF;right:-90px;top:120px"></div>
+  <div class="blob" style="width:180px;height:180px;background:#FFF0B8;left:-60px;bottom:170px"></div>
+  <div class="inner">
+    <div class="top">
+      <span class="pill">流量卡资费整理</span>
+      <span class="age">18–30岁可办</span>
+    </div>
+    <div class="kicker">流量不够用的年轻人看过来</div>
+    <div class="price"><span class="n">39</span><span class="u">元/月</span></div>
+    <div class="flow"><span class="n hl">550G</span><span class="u">全国通用流量</span></div>
+    <div class="tags">
+      <span class="tag">含 <b>200</b> 分钟通话</span>
+      <span class="tag"><b>2</b> 个会员权益</span>
+      <span class="tag">全国可发货</span>
+    </div>
+    <div class="bottom">
+      <div>
+        <div class="t1">资费 + 注意事项都整理好了</div>
+        <div class="t2">办之前先看完，按需选择</div>
+      </div>
+      <span class="go">往后翻 →</span>
+    </div>
+    <div class="foot">联通双岳卡 · 具体资费及优惠以办理页面为准</div>
+  </div>
+</section>
+
+<!-- 图2 资费明细 -->
+<section class="page p2" id="p2">
+  <div class="dots"></div>
+  <div class="blob" style="width:240px;height:240px;background:#FFE1CF;right:-80px;top:-60px"></div>
+  <div class="inner">
+    <div><span class="pill light">02 / 资费明细</span></div>
+    <div class="h2">一张图看懂<span class="hl">这张卡</span></div>
+    <div class="h2sub">把办理页上的信息逐条整理出来了</div>
+    <div class="table">
+      <div class="row"><span class="k">套餐名称</span><span class="v">联通双岳卡</span></div>
+      <div class="row"><span class="k">月租</span><span class="v big">39元/月</span></div>
+      <div class="row"><span class="k">通用流量</span><span class="v big">550G<small>全国通用</small></span></div>
+      <div class="row"><span class="k">定向流量</span><span class="v">无</span></div>
+      <div class="row"><span class="k">通话时长</span><span class="v">200分钟</span></div>
+      <div class="row"><span class="k">会员权益</span><span class="v">2个</span></div>
+      <div class="row"><span class="k">办理年龄</span><span class="v">18–30周岁</span></div>
+      <div class="row"><span class="k">首充要求</span><span class="v">预存100元话费</span></div>
+      <div class="row"><span class="k">发货范围</span><span class="v">全国<small>以页面为准</small></span></div>
+    </div>
+    <div class="calc">
+      <div>
+        <div class="l">算一笔账</div>
+        <div class="f">39元 ÷ 550G</div>
+      </div>
+      <div class="r"><span class="n">≈0.07</span><span class="u"> 元/G</span></div>
+    </div>
+    <div class="foot">以上信息整理自办理页面，实际资费、优惠期限以运营商页面为准</div>
+  </div>
+</section>
+
+<!-- 图3 办理须知 -->
+<section class="page p3" id="p3">
+  <div class="dots"></div>
+  <div class="blob" style="width:220px;height:220px;background:#FFF0B8;left:-70px;top:-50px"></div>
+  <div class="inner">
+    <div><span class="pill light">03 / 办理须知</span></div>
+    <div class="h2">办之前<span class="hl">先看这页</span></div>
+    <div class="sec">
+      <span class="sec-t">适合谁</span>
+      <div class="fit">
+        <div><span>01</span>学生党<br>刚工作的年轻人</div>
+        <div><span>02</span>通勤刷视频<br>追剧流量用得多</div>
+        <div><span>03</span>经常开热点<br>想办一张副卡</div>
+      </div>
+    </div>
+    <div class="sec">
+      <span class="sec-t">注意事项</span>
+      <div class="list">
+        <div class="li"><i>1</i><div>需 <b>18–30周岁</b>，本人身份证实名办理</div></div>
+        <div class="li"><i>2</i><div>首次需 <b>预存100元话费</b>，到账规则以页面为准</div></div>
+        <div class="li"><i>3</i><div>问清 <b>优惠期多久</b>、到期后资费是多少</div></div>
+        <div class="li"><i>4</i><div>同一身份证办卡数量有上限，名下卡多的先查一下</div></div>
+        <div class="li"><i>5</i><div>收到卡后按说明及时激活，留意激活时限</div></div>
+        <div class="li"><i>6</i><div>不用了记得走正规流程销户，不要直接丢卡</div></div>
+      </div>
+    </div>
+    <div class="end">按需办理 · <span>理性消费</span></div>
+    <div class="foot">有疑问欢迎评论区交流</div>
+  </div>
+</section>
+
+</body>
+</html>
