@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>海外账户注册教程配图</title>
+<style>
+  :root{
+    --bg:#F3F6FF; --ink:#1B2238; --sub:#566079; --muted:#8C94A8;
+    --main:#3D6BFF; --main-d:#2A54E0; --yellow:#FFD54A; --red:#FF5C5C;
+    --card:#FFFFFF; --line:#E3E8F5;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:#ddd;font-family:"Noto Sans CJK SC","WenQuanYi Zen Hei",sans-serif;color:var(--ink)}
+  .page{width:621px;height:828px;position:relative;overflow:hidden;background:var(--bg);margin:20px 0}
+  .dots{position:absolute;inset:0;background-image:radial-gradient(#D9E1F7 1.2px,transparent 1.2px);background-size:18px 18px;opacity:.8}
+  .blob{position:absolute;border-radius:50%}
+  .inner{position:relative;height:100%;padding:38px 38px 30px;display:flex;flex-direction:column}
+  .pill{display:inline-flex;align-items:center;background:var(--ink);color:#fff;font-size:17px;font-weight:700;padding:7px 16px;border-radius:999px;letter-spacing:1px}
+  .pill.light{background:#fff;color:var(--ink);border:2px solid var(--ink)}
+  .foot{font-size:13px;color:var(--muted);text-align:center;letter-spacing:.5px}
+  .hl{background:linear-gradient(transparent 58%,var(--yellow) 58%,var(--yellow) 92%,transparent 92%);padding:0 4px}
+
+  /* ---------- 图1 封面 ---------- */
+  .p1 .top{display:flex;justify-content:space-between;align-items:center}
+  .p1 .stk{background:var(--main);color:#fff;font-weight:700;font-size:18px;padding:8px 14px;border-radius:12px;transform:rotate(4deg);box-shadow:3px 3px 0 var(--ink)}
+  .p1 .kicker{margin-top:48px;font-size:26px;font-weight:700;color:var(--sub);letter-spacing:1px}
+  .p1 .t1{margin-top:14px;font-size:76px;font-weight:700;line-height:1.1;letter-spacing:2px}
+  .p1 .t2{margin-top:6px;font-size:82px;font-weight:700;line-height:1.1;color:var(--main);text-shadow:4px 4px 0 var(--ink);letter-spacing:-1px}
+  .p1 .t3{margin-top:14px;font-size:44px;font-weight:700;line-height:1.2}
+  .p1 .sub{margin-top:22px;display:flex;gap:10px;flex-wrap:wrap}
+  .p1 .sub span{font-size:18px;font-weight:700;color:var(--main-d);background:#E3EBFF;border-radius:10px;padding:6px 12px}
+  .p1 .steps{margin-top:34px;display:flex;align-items:center;gap:8px}
+  .p1 .st{flex:1;background:#fff;border:2.5px solid var(--ink);border-radius:16px;box-shadow:3px 3px 0 var(--ink);padding:12px 6px;text-align:center}
+  .p1 .st b{display:block;font-size:26px;color:var(--main);line-height:1.1}
+  .p1 .st span{font-size:17px;font-weight:700}
+  .p1 .arr{font-size:22px;font-weight:700;color:var(--ink)}
+  .p1 .bottom{margin-top:auto;background:var(--ink);color:#fff;border-radius:20px;padding:20px 24px;display:flex;justify-content:space-between;align-items:center}
+  .p1 .bottom .b1{font-size:25px;font-weight:700}
+  .p1 .bottom .b2{font-size:15px;color:#C9CDD8;margin-top:4px}
+  .p1 .bottom .go{background:var(--yellow);color:var(--ink);font-weight:700;font-size:19px;padding:10px 16px;border-radius:12px;white-space:nowrap}
+  .p1 .foot{margin-top:14px}
+
+  /* ---------- 图2 步骤 + 避坑 ---------- */
+  .h2{font-size:40px;font-weight:700;letter-spacing:2px;margin-top:14px}
+  .list{margin-top:14px;background:var(--card);border:2.5px solid var(--ink);border-radius:20px;box-shadow:5px 5px 0 var(--ink);padding:4px 18px}
+  .li{display:flex;gap:12px;padding:10px 0;border-bottom:1.5px dashed var(--line);font-size:17.5px;line-height:1.55}
+  .li:last-child{border-bottom:none}
+  .li i{flex:none;width:28px;height:28px;border-radius:50%;background:var(--main);color:#fff;font-style:normal;font-weight:700;font-size:16px;display:flex;align-items:center;justify-content:center;margin-top:1px}
+  .li b{color:var(--main-d)}
+  .k{display:inline-block;border:1.5px solid var(--ink);border-radius:7px;padding:0 6px;font-size:15.5px;font-weight:700;background:#F6F8FF;line-height:1.5;margin:0 1px}
+  .warn{margin-top:22px;background:#FFF4D6;border:2.5px solid var(--ink);border-radius:20px;box-shadow:5px 5px 0 var(--ink);padding:12px 18px}
+  .warn .wt{display:inline-block;font-size:20px;font-weight:700;background:var(--red);color:#fff;border-radius:10px;padding:2px 12px}
+  .warn ul{list-style:none;margin-top:8px}
+  .warn li{font-size:16.5px;line-height:1.6;padding-left:18px;position:relative}
+  .warn li::before{content:"";position:absolute;left:2px;top:11px;width:7px;height:7px;border-radius:50%;background:var(--ink)}
+  .warn li b{color:#C2410C}
+  .p2 .foot{margin-top:auto}
+</style>
+</head>
+<body>
+
+<!-- 图1 封面 -->
+<section class="page p1" id="p1">
+  <div class="dots"></div>
+  <div class="blob" style="width:300px;height:300px;background:#DCE5FF;right:-100px;top:150px"></div>
+  <div class="blob" style="width:170px;height:170px;background:#FFF0B8;left:-60px;bottom:200px"></div>
+  <div class="inner">
+    <div class="top">
+      <span class="pill">iPhone 教程分享</span>
+      <span class="stk">免费分享</span>
+    </div>
+    <div class="kicker">出国留学 / 旅行 / 海外工作前</div>
+    <div class="t1">自己注册</div>
+    <div class="t2">海外Apple ID</div>
+    <div class="t3"><span class="hl">手把手教程</span></div>
+    <div class="sub">
+      <span>用自己的邮箱</span><span>账号归自己</span><span>不用花钱</span>
+    </div>
+    <div class="steps">
+      <div class="st"><b>①</b><span>网页创建账户</span></div>
+      <span class="arr">→</span>
+      <div class="st"><b>②</b><span>手机登录商店</span></div>
+      <span class="arr">→</span>
+      <div class="st"><b>③</b><span>避坑提醒</span></div>
+    </div>
+    <div class="bottom">
+      <div>
+        <div class="b1">步骤都整理好了</div>
+        <div class="b2">照着做就行，收藏备用</div>
+      </div>
+      <span class="go">往后翻 →</span>
+    </div>
+    <div class="foot">个人经验分享，非官方教程 · 界面以苹果官方页面为准</div>
+  </div>
+</section>
+
+<!-- 图2 步骤 + 避坑 -->
+<section class="page p2" id="p2">
+  <div class="dots"></div>
+  <div class="blob" style="width:240px;height:240px;background:#DCE5FF;right:-80px;top:-70px"></div>
+  <div class="inner">
+    <div><span class="pill light">02 / 详细步骤</span></div>
+    <div class="h2">照着做<span class="hl">5步搞定</span></div>
+    <div class="list">
+      <div class="li"><i>1</i><div>打开苹果官网账户页面 <b>account.apple.com</b>，点 <span class="k">创建你的 Apple 账户</span></div></div>
+      <div class="li"><i>2</i><div><span class="k">国家或地区</span> 选你要去的地区，填姓名、生日、<b>没注册过苹果账户的邮箱</b>、密码</div></div>
+      <div class="li"><i>3</i><div>填 <b>自己的手机号</b>，完成邮箱和短信验证，账户就建好了</div></div>
+      <div class="li"><i>4</i><div>iPhone 打开 <span class="k">设置</span> → 顶部头像 → <span class="k">媒体与购买项目</span> → <span class="k">退出登录</span></div></div>
+      <div class="li"><i>5</i><div>打开 App Store 用新账户登录，同意条款；付款方式可选 <span class="k">无</span>，账单地址填 <b>当地住址</b>（学校/住处）</div></div>
+    </div>
+    <div class="warn">
+      <span class="wt">避坑提醒</span>
+      <ul>
+        <li>只退出「媒体与购买项目」，<b>不要退出 iCloud</b></li>
+        <li>邮箱、手机号用自己的，<b>密码和验证码别给别人</b></li>
+        <li><b>别登录别人给的共享账号</b>，更别用它登 iCloud</li>
+        <li>「无」付款选项不一定出现，部分地区需当地付款方式</li>
+      </ul>
+    </div>
+    <div class="foot">按苹果官方流程整理，界面可能随系统更新变化</div>
+  </div>
+</section>
+
+</body>
+</html>
