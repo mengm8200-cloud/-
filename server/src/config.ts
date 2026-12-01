@@ -1,4 +1,9 @@
+import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+
+// 读取项目根目录的 .env（已存在的环境变量优先，不会被覆盖）
+const envFile = fileURLToPath(new URL('../../.env', import.meta.url));
+if (existsSync(envFile)) process.loadEnvFile(envFile);
 
 const defaultDbFile = fileURLToPath(new URL('../data/mall.db', import.meta.url));
 const defaultUploadDir = fileURLToPath(new URL('../data/uploads', import.meta.url));
@@ -20,4 +25,8 @@ export const config = {
   reviewHours: 24,
   /** 凭证被驳回后，留给买家重新提交的时间（小时） */
   resubmitHours: 24,
+  /** 防刷：同一买家每小时最多触发几次付款通知短信 */
+  smsPerBuyerPerHour: 5,
+  /** 防刷：每天最多发送多少条短信 */
+  smsDailyLimit: 100,
 };

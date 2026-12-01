@@ -3083,6 +3083,111 @@ img.admin-order__thumb {
   gap: 8px;
 }
 
+.text-warning {
+  color: var(--warning);
+}
+
+.admin-links {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin: 0 12px 12px;
+}
+
+.admin-links__item {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  column-gap: 8px;
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  background: #fff;
+  font-size: 14px;
+}
+
+.admin-links__item .icon {
+  grid-row: span 2;
+  color: var(--primary);
+}
+
+.admin-links__item small {
+  color: var(--text-3);
+  font-size: 12px;
+}
+
+.admin-links__item small.text-warning {
+  color: var(--warning);
+}
+
+.admin-sms > .navbar {
+  margin-bottom: 12px;
+}
+
+.admin-sms__desc {
+  color: var(--text-2);
+  font-size: 13px;
+}
+
+.admin-sms__cells {
+  margin: 8px 0 12px;
+}
+
+.admin-sms__notice {
+  margin: 0 0 12px;
+}
+
+.admin-sms__empty {
+  padding: 12px 0 4px;
+  font-size: 13px;
+}
+
+.sms-logs {
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.sms-logs__item {
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.sms-logs__item:last-child {
+  border-bottom: none;
+}
+
+.sms-logs__row {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+}
+
+.sms-logs__status.is-sent {
+  color: var(--success);
+}
+
+.sms-logs__status.is-failed {
+  color: var(--price);
+}
+
+.sms-logs__status.is-skipped {
+  color: var(--text-3);
+}
+
+.sms-logs__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  margin-top: 2px;
+  color: var(--text-3);
+  font-size: 12px;
+}
+
+.sms-logs__error {
+  color: var(--price);
+  word-break: break-all;
+}
+
 /* ============ 动画 ============ */
 @keyframes spin {
   to {

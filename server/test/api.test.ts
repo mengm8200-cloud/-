@@ -2,21 +2,34 @@ import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import request from 'supertest';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp } from '../src/app.js';
 import { get, openDb, run, type DB } from '../src/db.js';
 import { DEMO_ADMIN, DEMO_USER, seed } from '../src/seed.js';
+import type { SmsParams } from '../src/sms.js';
 
 let db: DB;
 let app: ReturnType<typeof createApp>;
 
 let uploadDir: string;
+/** 测试用短信服务：记录发送内容，可模拟发送失败 */
+let smsSent: { phone: string; params: SmsParams }[];
+let smsFail: string | null;
 
 beforeEach(() => {
   db = openDb(':memory:');
   seed(db);
   uploadDir = mkdtempSync(join(tmpdir(), 'mall-test-'));
-  app = createApp(db, { staticDir: '/nonexistent', uploadDir });
+  smsSent = [];
+  smsFail = null;
+  const sms = {
+    name: 'test',
+    async send(phone: string, params: SmsParams) {
+      if (smsFail) throw new Error(smsFail);
+      smsSent.push({ phone, params });
+    },
+  };
+  app = createApp(db, { staticDir: '/nonexistent', uploadDir, sms });
 });
 
 afterEach(() => {
@@ -443,6 +456,77 @@ describe('订单', () => {
       .set(other)
       .send({ addressId: myAddress.id, items: [{ skuId: pickSku().id, quantity: 1 }] })
       .expect(400);
+  });
+});
+
+describe('短信通知', () => {
+  async function submittedOrder(headers: Record<string, string>) {
+    const address = (await request(app).get('/api/addresses').set(headers)).body[0];
+    const order = (
+      await request(app)
+        .post('/api/orders')
+        .set(headers)
+        .send({ addressId: address.id, items: [{ skuId: pickSku().id, quantity: 1 }] })
+        .expect(201)
+    ).body;
+    await request(app).post(`/api/orders/${order.id}/proof`).set(headers).send({ method: 'wechat', image: PNG }).expect(200);
+    return order;
+  }
+
+  const logs = () => db.prepare('SELECT * FROM sms_logs ORDER BY id').all() as { status: string; error: string | null; kind: string }[];
+
+  it('买家提交凭证后短信通知管理员（订单尾号 + 金额）', async () => {
+    await setupQrCode();
+    const order = await submittedOrder(await login());
+    await vi.waitFor(() => expect(smsSent).toHaveLength(1));
+    expect(smsSent[0]).toEqual({
+      phone: DEMO_ADMIN.phone,
+      params: { order: order.orderNo.slice(-6), amount: (order.totalAmount / 100).toFixed(2) },
+    });
+    expect(logs()[0]).toMatchObject({ kind: 'proof_submitted', status: 'sent' });
+  });
+
+  it('短信发送失败不影响买家提交，并记录失败原因', async () => {
+    await setupQrCode();
+    smsFail = '签名未审核通过';
+    const order = await submittedOrder(await login());
+    expect((await request(app).get(`/api/orders/${order.id}`).set(await login())).body.status).toBe('pending_review');
+    await vi.waitFor(() => expect(logs()).toHaveLength(1));
+    expect(logs()[0]).toMatchObject({ status: 'failed', error: '签名未审核通过' });
+  });
+
+  it('同一买家频繁提交时暂停短信提醒（防刷）', async () => {
+    await setupQrCode();
+    const headers = await login();
+    for (let i = 0; i < 6; i++) await submittedOrder(headers);
+    await vi.waitFor(() => expect(logs()).toHaveLength(6));
+    expect(smsSent).toHaveLength(5);
+    expect(logs()[5]).toMatchObject({ status: 'skipped' });
+  });
+
+  it('可通过 SMS_NOTIFY_PHONES 指定接收号码', async () => {
+    process.env.SMS_NOTIFY_PHONES = '13711112222, 13733334444';
+    try {
+      await setupQrCode();
+      await submittedOrder(await login());
+      await vi.waitFor(() => expect(smsSent).toHaveLength(2));
+      expect(smsSent.map((s) => s.phone)).toEqual(['13711112222', '13733334444']);
+    } finally {
+      delete process.env.SMS_NOTIFY_PHONES;
+    }
+  });
+
+  it('管理后台查看短信状态并发送测试短信', async () => {
+    const admin = await adminLogin();
+    await request(app).get('/api/admin/sms').set(await login()).expect(403);
+    const status = (await request(app).get('/api/admin/sms').set(admin).expect(200)).body;
+    expect(status.recipients).toEqual([DEMO_ADMIN.phone]);
+    expect(status.logs).toEqual([]);
+    expect(JSON.stringify(status)).not.toMatch(/SECRET|secret/);
+
+    const after = (await request(app).post('/api/admin/sms/test').set(admin).expect(200)).body;
+    expect(smsSent).toEqual([{ phone: DEMO_ADMIN.phone, params: { order: '000000', amount: '0.01' } }]);
+    expect(after.logs[0]).toMatchObject({ kind: 'test', status: 'sent' });
   });
 });
 

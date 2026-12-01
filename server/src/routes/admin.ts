@@ -5,14 +5,17 @@ import { config } from '../config.js';
 import { all, get, type DB, type Params } from '../db.js';
 import {
   addSales,
+  iso,
   expireOrders,
   ORDER_STATUS,
   serializeOrders,
   transitionOrder,
   type OrderRow,
 } from '../orders-core.js';
+import type { Notifier } from '../notify.js';
+import { smsConfigStatus } from '../sms.js';
 import { decodeImage, removeImage, saveImage, sendImage } from '../uploads.js';
-import { idParam, notFound, parse, sqlTime } from '../util.js';
+import { HttpError, idParam, notFound, parse, sqlTime } from '../util.js';
 import { getQrCode, payMethodSchema, paymentMethods, setQrCode } from './payment.js';
 
 type AdminOrderRow = OrderRow & { user_phone: string; user_nickname: string };
@@ -24,7 +27,7 @@ const ORDER_SELECT = `
 /** 超过确认时限（提交凭证 24 小时后）的时间点 */
 const overdueBefore = () => sqlTime(new Date(Date.now() - config.reviewHours * 3600_000));
 
-export function adminRouter(db: DB, uploadDir: string) {
+export function adminRouter(db: DB, uploadDir: string, notifier: Notifier) {
   const router = Router();
   router.use(requireAdmin);
 
@@ -131,6 +134,40 @@ export function adminRouter(db: DB, uploadDir: string) {
     const id = parse(idParam, req.params.id);
     transitionOrder(db, loadOrder(id), 'pending_shipment', `status = 'shipped', shipped_at = $now`, { now: sqlTime() });
     res.json(serialize([loadOrder(id)])[0]);
+  });
+
+  // ---------- 短信通知 ----------
+
+  const smsStatus = () => ({
+    ...smsConfigStatus(),
+    recipients: notifier.recipients(),
+    recipientsFromEnv: !!process.env.SMS_NOTIFY_PHONES?.trim(),
+    logs: notifier.recentLogs().map((l) => ({
+      id: l.id,
+      kind: l.kind,
+      phone: l.phone,
+      orderId: l.order_id,
+      status: l.status,
+      error: l.error,
+      createdAt: iso(l.created_at),
+    })),
+  });
+
+  router.get('/sms', (_req, res) => {
+    res.json(smsStatus());
+  });
+
+  router.post('/sms/test', async (_req, res) => {
+    const status = smsConfigStatus();
+    if (!status.valid) throw new HttpError(400, status.missing.length ? `短信配置不完整，缺少：${status.missing.join('、')}` : '尚未开启短信通知', 'SMS_NOT_CONFIGURED');
+    if (!notifier.recipients().length) throw new HttpError(400, '没有接收短信的手机号', 'NO_RECIPIENT');
+    const recentTests =
+      get<{ n: number }>(db, `SELECT COUNT(*) AS n FROM sms_logs WHERE kind = 'test' AND created_at >= $since`, {
+        since: sqlTime(new Date(Date.now() - 3600_000)),
+      })?.n ?? 0;
+    if (recentTests >= 10) throw new HttpError(429, '测试短信发送过于频繁，请稍后再试', 'TOO_MANY');
+    await notifier.test();
+    res.json(smsStatus());
   });
 
   // ---------- 收款码设置 ----------

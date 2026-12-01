@@ -137,6 +137,19 @@ CREATE TABLE IF NOT EXISTS settings (
   key   TEXT PRIMARY KEY,
   value TEXT NOT NULL
 );
+
+-- 短信发送记录：用于管理后台排查、以及防刷限流
+CREATE TABLE IF NOT EXISTS sms_logs (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  kind       TEXT    NOT NULL,           -- proof_submitted 新付款凭证 | test 测试短信
+  phone      TEXT    NOT NULL,
+  order_id   INTEGER,
+  user_id    INTEGER,                    -- 触发通知的买家（用于限流）
+  status     TEXT    NOT NULL,           -- sent | failed | skipped
+  error      TEXT,
+  created_at TEXT    NOT NULL DEFAULT (datetime('now'))
+);
+CREATE INDEX IF NOT EXISTS idx_sms_logs_time ON sms_logs(created_at);
 `;
 
 /** 旧版本数据库补齐新增的列（新建的库已在 SCHEMA 中包含，这里不会重复添加） */

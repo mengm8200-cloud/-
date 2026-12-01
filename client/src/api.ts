@@ -14,6 +14,7 @@ import type {
   Page,
   PayMethod,
   PaymentMethodInfo,
+  SmsStatus,
   ProductDetail,
   ProductSummary,
   User,
@@ -159,6 +160,8 @@ export const api = {
     uploadQrCode: (method: PayMethod, image: string) =>
       request<PaymentMethodInfo[]>('PUT', `/admin/payment-settings/qrcodes/${method}`, { image }),
     deleteQrCode: (method: PayMethod) => request<PaymentMethodInfo[]>('DELETE', `/admin/payment-settings/qrcodes/${method}`),
+    smsStatus: () => request<SmsStatus>('GET', '/admin/sms'),
+    smsTest: () => request<SmsStatus>('POST', '/admin/sms/test'),
   },
 };
 

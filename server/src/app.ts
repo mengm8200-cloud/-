@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { authenticate } from './auth.js';
 import type { DB } from './db.js';
+import { createNotifier } from './notify.js';
 import { config } from './config.js';
 import { addressesRouter } from './routes/addresses.js';
 import { adminRouter } from './routes/admin.js';
@@ -12,10 +13,15 @@ import { catalogRouter } from './routes/catalog.js';
 import { favoritesRouter } from './routes/favorites.js';
 import { ordersRouter } from './routes/orders.js';
 import { paymentRouter } from './routes/payment.js';
+import { createSmsProvider, type SmsProvider } from './sms.js';
 import { errorHandler, notFound } from './util.js';
 
-export function createApp(db: DB, options: { staticDir?: string; uploadDir?: string } = {}) {
+export function createApp(
+  db: DB,
+  options: { staticDir?: string; uploadDir?: string; sms?: SmsProvider | null } = {},
+) {
   const uploadDir = options.uploadDir ?? config.uploadDir;
+  const notifier = createNotifier(db, options.sms === undefined ? createSmsProvider() : options.sms);
   const app = express();
   app.disable('x-powered-by');
   // 上传图片（base64）的接口允许更大的请求体；其余接口限制为 100kb。
@@ -32,9 +38,9 @@ export function createApp(db: DB, options: { staticDir?: string; uploadDir?: str
   api.use('/cart', cartRouter(db));
   api.use('/addresses', addressesRouter(db));
   api.use('/favorites', favoritesRouter(db));
-  api.use('/orders', ordersRouter(db, uploadDir));
+  api.use('/orders', ordersRouter(db, uploadDir, notifier));
   api.use('/payment', paymentRouter(db, uploadDir));
-  api.use('/admin', adminRouter(db, uploadDir));
+  api.use('/admin', adminRouter(db, uploadDir, notifier));
   api.use(catalogRouter(db));
   api.use(() => {
     throw notFound('接口不存在');

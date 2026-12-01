@@ -15,6 +15,7 @@ import {
 } from '../orders-core.js';
 import { decodeImage, removeImage, saveImage, sendImage } from '../uploads.js';
 import { badRequest, conflict, idParam, notFound, parse, parseJson, productImage, specText, sqlTime } from '../util.js';
+import type { Notifier } from '../notify.js';
 import { findAddress, findDefaultAddress } from './addresses.js';
 import { getQrCode, payMethodSchema } from './payment.js';
 
@@ -92,7 +93,7 @@ function generateOrderNo() {
   return stamp + pad(randomInt(0, 1_000_000), 6);
 }
 
-export function ordersRouter(db: DB, uploadDir: string) {
+export function ordersRouter(db: DB, uploadDir: string, notifier: Notifier) {
   const router = Router();
   router.use(requireAuth);
 
@@ -285,6 +286,8 @@ export function ordersRouter(db: DB, uploadDir: string) {
     }
     // 重新提交时删除上一次被驳回的截图
     if (order.proof_image) removeImage(uploadDir, order.proof_image);
+    // 短信提醒管理员（异步发送，失败不影响买家提交）
+    void notifier.proofSubmitted(order);
     res.json(orderResponse(loadOrder(userId, id)));
   });
 

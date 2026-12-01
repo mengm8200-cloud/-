@@ -199,3 +199,25 @@ export interface AdminStats {
   pendingShipment: number;
   pendingPayment: number;
 }
+
+export interface SmsLogItem {
+  id: number;
+  kind: 'proof_submitted' | 'test';
+  phone: string;
+  orderId: number | null;
+  status: 'sent' | 'failed' | 'skipped';
+  error: string | null;
+  createdAt: string;
+}
+
+export interface SmsStatus {
+  /** aliyun | tencent | console；未开启为 null */
+  provider: string | null;
+  label: string;
+  /** 缺少的配置项（环境变量名） */
+  missing: string[];
+  valid: boolean;
+  recipients: string[];
+  recipientsFromEnv: boolean;
+  logs: SmsLogItem[];
+}

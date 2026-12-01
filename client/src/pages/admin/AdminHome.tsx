@@ -23,18 +23,12 @@ export default function AdminHome() {
   const [version, setVersion] = useState(0);
   const { data: stats } = useAsync(() => api.admin.stats(), [version]);
   const { data: methods } = useAsync(() => api.admin.paymentSettings(), []);
+  const { data: sms } = useAsync(() => api.admin.smsStatus(), []);
   const noQrCode = methods && !methods.some((m) => m.qrcodeUrl);
 
   return (
     <div className="page admin">
-      <NavBar
-        title="管理后台"
-        right={
-          <Link to="/admin/payment" className="navbar__text-btn">
-            收款码
-          </Link>
-        }
-      />
+      <NavBar title="管理后台" />
 
       {noQrCode && (
         <Link to="/admin/payment" className="notice notice--warning">
@@ -56,6 +50,21 @@ export default function AdminHome() {
           <b>{stats?.pendingPayment ?? '-'}</b>
           <span>待付款</span>
         </button>
+      </div>
+
+      <div className="admin-links">
+        <Link to="/admin/payment" className="admin-links__item">
+          <Icon name="wallet" size={18} />
+          <span>收款码设置</span>
+          <small>{methods ? `${methods.filter((m) => m.qrcodeUrl).length} 个已开启` : ''}</small>
+        </Link>
+        <Link to="/admin/sms" className="admin-links__item">
+          <Icon name="service" size={18} />
+          <span>短信通知</span>
+          <small className={sms && (!sms.provider || sms.provider === 'console' || !sms.valid) ? 'text-warning' : ''}>
+            {!sms ? '' : !sms.provider ? '未开启' : !sms.valid ? '配置不完整' : sms.provider === 'console' ? '开发模式' : '已开启'}
+          </small>
+        </Link>
       </div>
 
       <div className="tabs">

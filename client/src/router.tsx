@@ -6,6 +6,7 @@ import AddressEdit from './pages/AddressEdit';
 import AdminHome from './pages/admin/AdminHome';
 import AdminOrder from './pages/admin/AdminOrder';
 import AdminPayment from './pages/admin/AdminPayment';
+import AdminSms from './pages/admin/AdminSms';
 import Addresses from './pages/Addresses';
 import Cart from './pages/Cart';
 import Category from './pages/Category';
@@ -99,6 +100,7 @@ export const router = createBrowserRouter([
       { path: '/admin', element: admin(<AdminHome />) },
       { path: '/admin/orders/:id', element: admin(<AdminOrder />) },
       { path: '/admin/payment', element: admin(<AdminPayment />) },
+      { path: '/admin/sms', element: admin(<AdminSms />) },
       {
         path: '*',
         element: (
