@@ -10,6 +10,7 @@ import { maskPhone } from '../utils';
 
 const ORDER_ENTRIES: { status: OrderStatus; label: string; icon: IconName }[] = [
   { status: 'pending_payment', label: '待付款', icon: 'wallet' },
+  { status: 'pending_review', label: '待确认', icon: 'clock' },
   { status: 'pending_shipment', label: '待发货', icon: 'box' },
   { status: 'shipped', label: '待收货', icon: 'truck' },
   { status: 'completed', label: '已完成', icon: 'done' },
@@ -18,6 +19,8 @@ const ORDER_ENTRIES: { status: OrderStatus; label: string; icon: IconName }[] = 
 export default function Mine() {
   const { user } = useAuth();
   const { data: stats } = useAsync(() => (user ? api.orderStats() : Promise.resolve(null)), [user?.id]);
+  const isAdmin = user?.role === 'admin';
+  const { data: adminStats } = useAsync(() => (isAdmin ? api.admin.stats() : Promise.resolve(null)), [isAdmin]);
   const guard = (to: string) => (user ? to : `/login?redirect=${encodeURIComponent(to)}`);
 
   return (
@@ -65,6 +68,17 @@ export default function Mine() {
           ))}
         </div>
       </section>
+
+      {isAdmin && (
+        <section className="card cells">
+          <Link to="/admin" className="cell">
+            <Icon name="shield" size={20} className="cell__icon text-primary" />
+            <span className="cell__label cell__label--grow">管理后台</span>
+            {!!adminStats?.pendingReview && <span className="pill">{adminStats.pendingReview} 笔待确认收款</span>}
+            <Icon name="right" size={16} className="cell__arrow" />
+          </Link>
+        </section>
+      )}
 
       <section className="card cells">
         <Link to={guard('/favorites')} className="cell">

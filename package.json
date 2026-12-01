@@ -15,6 +15,7 @@
     "build": "npm run build -w server && npm run build -w client",
     "start": "npm run start -w server",
     "seed": "npm run seed -w server",
+    "create-admin": "npm run create-admin -w server --",
     "test": "npm test -w server",
     "typecheck": "npm run typecheck -w server && npm run typecheck -w client"
   },

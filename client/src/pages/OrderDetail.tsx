@@ -4,15 +4,17 @@ import { api } from '../api';
 import { ErrorState, PageLoading, toast } from '../components/Feedback';
 import { Icon, type IconName } from '../components/Icon';
 import { BottomBar, NavBar } from '../components/Layout';
-import { OrderActions } from '../components/OrderActions';
+import { AuthImage } from '../components/Images';
+import { hasOrderActions, OrderActions } from '../components/OrderActions';
 import { ProductImage } from '../components/Product';
 import { useAsync, useCountdown } from '../hooks';
 import type { Order, OrderStatus } from '../types';
-import { formatCountdown, formatTime, ORDER_STATUS_TEXT, PAY_METHOD_TEXT, yuan } from '../utils';
+import { formatCountdown, formatDuration, formatTime, ORDER_STATUS_TEXT, PAY_METHOD_TEXT, yuan } from '../utils';
 
 const STATUS_META: Record<OrderStatus, { icon: IconName; desc: string }> = {
   pending_payment: { icon: 'wallet', desc: '' },
-  pending_shipment: { icon: 'box', desc: '商家正在打包，将尽快为你发货' },
+  pending_review: { icon: 'clock', desc: '' },
+  pending_shipment: { icon: 'box', desc: '购买成功！商家正在打包，将尽快为你发货' },
   shipped: { icon: 'truck', desc: '包裹正在飞奔向你，请注意查收' },
   completed: { icon: 'done', desc: '交易已完成，感谢你的支持' },
   cancelled: { icon: 'close', desc: '' },
@@ -39,12 +41,19 @@ export default function OrderDetail() {
   }
 
   const meta = STATUS_META[order.status];
+  const reviewLeft = order.reviewDeadline ? new Date(order.reviewDeadline).getTime() - Date.now() : 0;
   const desc =
     order.status === 'pending_payment'
-      ? `请在 ${formatCountdown(remaining)} 内完成支付，超时订单将自动取消`
-      : order.status === 'cancelled'
-        ? (order.cancelReason ?? '订单已取消')
-        : meta.desc;
+      ? order.rejectReason
+        ? `支付凭证未通过：${order.rejectReason}。请在 ${formatCountdown(remaining)} 内重新提交`
+        : `请在 ${formatCountdown(remaining)} 内完成付款，超时订单将自动取消`
+      : order.status === 'pending_review'
+        ? reviewLeft > 0
+          ? `已提交支付凭证，管理员将在 ${formatDuration(reviewLeft)}内确认，确认后即购买成功`
+          : '已提交支付凭证，管理员正在加紧核对，请耐心等待'
+        : order.status === 'cancelled'
+          ? (order.cancelReason ?? '订单已取消')
+          : meta.desc;
 
   const copyOrderNo = async () => {
     try {
@@ -57,7 +66,8 @@ export default function OrderDetail() {
 
   const timeline: [string, string | null][] = [
     ['下单时间', order.createdAt],
-    ['支付时间', order.paidAt],
+    ['提交凭证', order.proofSubmittedAt],
+    ['确认收款', order.paidAt],
     ['发货时间', order.shippedAt],
     ['成交时间', order.completedAt],
     ['取消时间', order.cancelledAt],
@@ -73,6 +83,20 @@ export default function OrderDetail() {
         </div>
         <Icon name={meta.icon} size={48} strokeWidth={1.4} />
       </section>
+
+      {order.hasProof && (
+        <section className="card proof">
+          <h2 className="section-title">支付凭证</h2>
+          <div className="proof__body">
+            <AuthImage className="proof__image" path={`/orders/${order.id}/proof`} alt="支付截图" />
+            <div className="proof__info">
+              {order.payMethod && <div>支付方式：{PAY_METHOD_TEXT[order.payMethod]}</div>}
+              <div>提交时间：{formatTime(order.proofSubmittedAt)}</div>
+              <div className="proof__message">留言：{order.proofMessage || '无'}</div>
+            </div>
+          </div>
+        </section>
+      )}
 
       {order.address && (
         <section className="card address-card address-card--static">
@@ -152,13 +176,15 @@ export default function OrderDetail() {
           ))}
       </section>
 
-      <BottomBar className="order-detail__bar">
-        <OrderActions
-          order={order}
-          onChange={(o: Order) => setData(o)}
-          onDeleted={() => navigate('/orders', { replace: true })}
-        />
-      </BottomBar>
+      {hasOrderActions(order) && (
+        <BottomBar className="order-detail__bar">
+          <OrderActions
+            order={order}
+            onChange={(o: Order) => setData(o)}
+            onDeleted={() => navigate('/orders', { replace: true })}
+          />
+        </BottomBar>
+      )}
     </div>
   );
 }

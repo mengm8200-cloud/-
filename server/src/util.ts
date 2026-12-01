@@ -33,10 +33,16 @@ export function errorHandler(err: unknown, _req: Request, res: Response, _next: 
     res.status(err.status).json({ error: { code: err.code, message: err.message } });
     return;
   }
-  // express.json() 解析失败
-  if (err && typeof err === 'object' && 'type' in err && err.type === 'entity.parse.failed') {
-    res.status(400).json({ error: { code: 'BAD_REQUEST', message: '请求体不是合法的 JSON' } });
-    return;
+  // express.json() 解析失败 / 请求体过大
+  if (err && typeof err === 'object' && 'type' in err) {
+    if (err.type === 'entity.parse.failed') {
+      res.status(400).json({ error: { code: 'BAD_REQUEST', message: '请求体不是合法的 JSON' } });
+      return;
+    }
+    if (err.type === 'entity.too.large') {
+      res.status(413).json({ error: { code: 'TOO_LARGE', message: '上传的内容过大，请压缩后重试' } });
+      return;
+    }
   }
   console.error(err);
   res.status(500).json({ error: { code: 'INTERNAL', message: '服务器开小差了，请稍后再试' } });

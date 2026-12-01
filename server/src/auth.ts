@@ -8,6 +8,7 @@ declare global {
   namespace Express {
     interface Request {
       userId?: number;
+      userRole?: 'user' | 'admin';
     }
   }
 }
@@ -82,11 +83,15 @@ function readToken(req: Request): string | null {
  * 未登录不会报错，是否必须登录由 requireAuth 决定。
  */
 export function authenticate(db: DB) {
-  const findUser = db.prepare('SELECT id FROM users WHERE id = ?');
+  const findUser = db.prepare('SELECT id, role FROM users WHERE id = ?');
   return (req: Request, _res: Response, next: NextFunction) => {
     const token = readToken(req);
     const userId = token ? verifyToken(token) : null;
-    if (userId && findUser.get(userId)) req.userId = userId;
+    const user = userId ? (findUser.get(userId) as { id: number; role: string } | undefined) : undefined;
+    if (user) {
+      req.userId = user.id;
+      req.userRole = user.role === 'admin' ? 'admin' : 'user';
+    }
     next();
   };
 }
@@ -97,6 +102,13 @@ export function requireAuth(req: Request, _res: Response, next: NextFunction) {
     next(new HttpError(401, '请先登录', 'UNAUTHORIZED'));
     return;
   }
+  next();
+}
+
+/** 必须是管理员（角色每次请求都从数据库读取，撤销后立即生效） */
+export function requireAdmin(req: Request, _res: Response, next: NextFunction) {
+  if (!req.userId) return next(new HttpError(401, '请先登录', 'UNAUTHORIZED'));
+  if (req.userRole !== 'admin') return next(new HttpError(403, '需要管理员权限', 'FORBIDDEN'));
   next();
 }
 

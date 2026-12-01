@@ -1,6 +1,8 @@
 import type {
   Address,
   AddressInput,
+  AdminOrder,
+  AdminStats,
   Cart,
   Category,
   CheckoutPreview,
@@ -11,6 +13,7 @@ import type {
   OrderStatus,
   Page,
   PayMethod,
+  PaymentMethodInfo,
   ProductDetail,
   ProductSummary,
   User,
@@ -38,7 +41,7 @@ export const tokenStore = {
 /** 任意接口返回 401 时派发，AuthProvider 监听后清理登录态 */
 export const UNAUTHORIZED_EVENT = 'mall:unauthorized';
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+async function send(method: string, path: string, body?: unknown): Promise<Response> {
   const headers: Record<string, string> = {};
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   const token = tokenStore.get();
@@ -55,16 +58,26 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
     throw new ApiError(0, '网络连接失败，请检查网络', 'NETWORK');
   }
 
-  if (res.status === 204) return undefined as T;
-  const data = await res.json().catch(() => null);
   if (!res.ok) {
+    const data = await res.json().catch(() => null);
     if (res.status === 401 && token) {
       tokenStore.clear();
       window.dispatchEvent(new Event(UNAUTHORIZED_EVENT));
     }
     throw new ApiError(res.status, data?.error?.message ?? `请求失败（${res.status}）`, data?.error?.code);
   }
-  return data as T;
+  return res;
+}
+
+async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const res = await send(method, path, body);
+  if (res.status === 204) return undefined as T;
+  return (await res.json().catch(() => null)) as T;
+}
+
+/** 需要登录才能查看的图片（如支付截图）：带 token 请求后返回 Blob */
+export async function fetchBlob(path: string): Promise<Blob> {
+  return (await send('GET', path)).blob();
 }
 
 const qs = (params: Record<string, string | number | undefined>) => {
@@ -123,11 +136,30 @@ export const api = {
     request<Page<Order>>('GET', `/orders${qs(params)}`),
   order: (id: number) => request<Order>('GET', `/orders/${id}`),
   orderStats: () => request<OrderStats>('GET', '/orders/stats'),
-  payOrder: (id: number, method: PayMethod) => request<Order>('POST', `/orders/${id}/pay`, { method }),
   cancelOrder: (id: number) => request<Order>('POST', `/orders/${id}/cancel`, {}),
-  shipOrder: (id: number) => request<Order>('POST', `/orders/${id}/ship`),
+  /** 提交支付凭证：image 为图片的 data URL */
+  submitPaymentProof: (id: number, input: { method: PayMethod; image: string; message: string }) =>
+    request<Order>('POST', `/orders/${id}/proof`, input),
   confirmOrder: (id: number) => request<Order>('POST', `/orders/${id}/confirm`),
   deleteOrder: (id: number) => request<void>('DELETE', `/orders/${id}`),
+
+  // 支付
+  paymentMethods: () => request<PaymentMethodInfo[]>('GET', '/payment/methods'),
+
+  // 管理后台
+  admin: {
+    stats: () => request<AdminStats>('GET', '/admin/stats'),
+    orders: (params: { status?: OrderStatus; page?: number; pageSize?: number }) =>
+      request<Page<AdminOrder>>('GET', `/admin/orders${qs(params)}`),
+    order: (id: number) => request<AdminOrder>('GET', `/admin/orders/${id}`),
+    approve: (id: number) => request<AdminOrder>('POST', `/admin/orders/${id}/approve`),
+    reject: (id: number, reason: string) => request<AdminOrder>('POST', `/admin/orders/${id}/reject`, { reason }),
+    ship: (id: number) => request<AdminOrder>('POST', `/admin/orders/${id}/ship`),
+    paymentSettings: () => request<PaymentMethodInfo[]>('GET', '/admin/payment-settings'),
+    uploadQrCode: (method: PayMethod, image: string) =>
+      request<PaymentMethodInfo[]>('PUT', `/admin/payment-settings/qrcodes/${method}`, { image }),
+    deleteQrCode: (method: PayMethod) => request<PaymentMethodInfo[]>('DELETE', `/admin/payment-settings/qrcodes/${method}`),
+  },
 };
 
 export function errorMessage(err: unknown): string {

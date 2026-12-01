@@ -4,6 +4,7 @@ export interface User {
   id: number;
   phone: string;
   nickname: string;
+  role: 'user' | 'admin';
   createdAt: string;
 }
 
@@ -128,8 +129,21 @@ export interface CheckoutPreview {
   address: Address | null;
 }
 
-export type OrderStatus = 'pending_payment' | 'pending_shipment' | 'shipped' | 'completed' | 'cancelled';
-export type PayMethod = 'wechat' | 'alipay' | 'card';
+export type OrderStatus =
+  | 'pending_payment'
+  | 'pending_review'
+  | 'pending_shipment'
+  | 'shipped'
+  | 'completed'
+  | 'cancelled';
+export type PayMethod = 'wechat' | 'alipay';
+
+export interface PaymentMethodInfo {
+  method: PayMethod;
+  name: string;
+  /** 收款码图片地址；管理端未上传时为 null */
+  qrcodeUrl: string | null;
+}
 
 export interface OrderItem {
   id: number;
@@ -153,6 +167,15 @@ export interface Order {
   address: { name: string; phone: string; region: string; detail: string } | null;
   remark: string;
   payMethod: PayMethod | null;
+  /** 是否已上传支付截图 */
+  hasProof: boolean;
+  proofMessage: string;
+  proofSubmittedAt: string | null;
+  /** 管理员确认截止时间（提交凭证后 24 小时） */
+  reviewDeadline: string | null;
+  /** 支付凭证被驳回的原因 */
+  rejectReason: string | null;
+  reviewedAt: string | null;
   cancelReason: string | null;
   createdAt: string;
   expiresAt: string;
@@ -164,3 +187,15 @@ export interface Order {
 }
 
 export type OrderStats = Record<OrderStatus, number>;
+
+export interface AdminOrder extends Order {
+  user: { id: number; phone: string; nickname: string };
+}
+
+export interface AdminStats {
+  pendingReview: number;
+  /** 超过 24 小时仍未确认的订单数 */
+  overdueReview: number;
+  pendingShipment: number;
+  pendingPayment: number;
+}

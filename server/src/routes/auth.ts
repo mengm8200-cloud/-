@@ -16,6 +16,7 @@ interface UserRow {
   phone: string;
   nickname: string;
   password_hash: string;
+  role: string;
   created_at: string;
 }
 
@@ -23,6 +24,7 @@ const toUser = (u: UserRow) => ({
   id: u.id,
   phone: u.phone,
   nickname: u.nickname,
+  role: u.role === 'admin' ? ('admin' as const) : ('user' as const),
   createdAt: u.created_at.replace(' ', 'T') + 'Z',
 });
 

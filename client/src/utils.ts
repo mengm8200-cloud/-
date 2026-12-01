@@ -20,15 +20,29 @@ export function formatTime(iso: string | null | undefined) {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
 }
 
+/** 倒计时：不足 1 小时显示 mm:ss，否则 hh:mm:ss */
 export function formatCountdown(ms: number) {
   const total = Math.max(0, Math.floor(ms / 1000));
-  return `${pad(Math.floor(total / 60))}:${pad(total % 60)}`;
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  return h ? `${pad(h)}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
+}
+
+/** 时长：3 小时 5 分钟 / 12 分钟 */
+export function formatDuration(ms: number) {
+  const minutes = Math.max(1, Math.round(Math.abs(ms) / 60_000));
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  if (!h) return `${m} 分钟`;
+  return m ? `${h} 小时 ${m} 分钟` : `${h} 小时`;
 }
 
 export const maskPhone = (phone: string) => phone.replace(/^(\d{3})\d{4}(\d{4})$/, '$1****$2');
 
 export const ORDER_STATUS_TEXT: Record<OrderStatus, string> = {
   pending_payment: '待付款',
+  pending_review: '待确认',
   pending_shipment: '待发货',
   shipped: '待收货',
   completed: '已完成',
@@ -38,8 +52,49 @@ export const ORDER_STATUS_TEXT: Record<OrderStatus, string> = {
 export const PAY_METHOD_TEXT: Record<PayMethod, string> = {
   wechat: '微信支付',
   alipay: '支付宝',
-  card: '银行卡',
 };
+
+/** 支付 App 名称（用于“请使用 xx 扫码”） */
+export const PAY_APP_NAME: Record<PayMethod, string> = {
+  wechat: '微信',
+  alipay: '支付宝',
+};
+
+const readAsDataUrl = (blob: Blob) =>
+  new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result as string);
+    reader.onerror = () => reject(new Error('读取图片失败'));
+    reader.readAsDataURL(blob);
+  });
+
+/**
+ * 把用户选择的图片转为 data URL 用于上传。
+ * 体积不大的 PNG / JPG / WebP 原样上传（保证二维码、截图文字清晰）；
+ * 过大或其他格式（如 HEIC、GIF）缩放后转为 JPEG。
+ */
+export async function prepareImage(file: File, { maxBytes = 1.5 * 1024 * 1024, maxSide = 1800 } = {}): Promise<string> {
+  if (!file.type.startsWith('image/')) throw new Error('请选择图片文件');
+  if (['image/png', 'image/jpeg', 'image/webp'].includes(file.type) && file.size <= maxBytes) {
+    return readAsDataUrl(file);
+  }
+  let bitmap: ImageBitmap;
+  try {
+    bitmap = await createImageBitmap(file);
+  } catch {
+    throw new Error('无法读取该图片，请换一张试试');
+  }
+  const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.round(bitmap.width * scale);
+  canvas.height = Math.round(bitmap.height * scale);
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+  bitmap.close();
+  return canvas.toDataURL('image/jpeg', 0.88);
+}
 
 /** 结算商品编码到 URL：[{skuId:1,quantity:2}] ⇄ "1x2" */
 export const encodeItems = (items: LineItem[]) => items.map((i) => `${i.skuId}x${i.quantity}`).join(',');

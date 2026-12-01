@@ -5,28 +5,23 @@ import { currentUserId, requireAuth } from '../auth.js';
 import { config } from '../config.js';
 import { all, get, run, tx, type DB, type Params } from '../db.js';
 import {
-  badRequest,
-  conflict,
-  HttpError,
-  idParam,
-  notFound,
-  parse,
-  parseJson,
-  productImage,
-  specText,
-  sqlTime,
-} from '../util.js';
-import { findAddress, findDefaultAddress, type Address } from './addresses.js';
-
-export const ORDER_STATUS = ['pending_payment', 'pending_shipment', 'shipped', 'completed', 'cancelled'] as const;
-export type OrderStatus = (typeof ORDER_STATUS)[number];
+  expireOrders,
+  ORDER_STATUS,
+  restoreStock,
+  serializeOrders,
+  transitionOrder,
+  type OrderRow,
+  type OrderStatus,
+} from '../orders-core.js';
+import { decodeImage, removeImage, saveImage, sendImage } from '../uploads.js';
+import { badRequest, conflict, idParam, notFound, parse, parseJson, productImage, specText, sqlTime } from '../util.js';
+import { findAddress, findDefaultAddress } from './addresses.js';
+import { getQrCode, payMethodSchema } from './payment.js';
 
 const itemsSchema = z
   .array(z.object({ skuId: idParam, quantity: z.number().int().min(1).max(99) }))
   .min(1, '请选择要购买的商品')
   .max(50, '一次最多购买 50 种商品');
-
-const iso = (t: string | null) => (t ? `${t.replace(' ', 'T')}Z` : null);
 
 export function calcShipping(goodsAmount: number) {
   return goodsAmount >= config.freeShippingThreshold ? 0 : config.shippingFee;
@@ -97,104 +92,7 @@ function generateOrderNo() {
   return stamp + pad(randomInt(0, 1_000_000), 6);
 }
 
-function restoreStock(db: DB, orderId: number) {
-  run(
-    db,
-    `UPDATE skus SET stock = stock + (
-       SELECT SUM(quantity) FROM order_items oi WHERE oi.order_id = $orderId AND oi.sku_id = skus.id)
-     WHERE id IN (SELECT sku_id FROM order_items WHERE order_id = $orderId)`,
-    { orderId },
-  );
-}
-
-/** 关闭超时未支付的订单并释放库存（惰性执行：每次读取订单前调用） */
-export function expireOrders(db: DB, userId: number) {
-  const now = sqlTime();
-  const expired = all<{ id: number }>(
-    db,
-    `SELECT id FROM orders WHERE user_id = $userId AND status = 'pending_payment' AND expires_at <= $now`,
-    { userId, now },
-  );
-  if (!expired.length) return;
-  tx(db, () => {
-    for (const { id } of expired) {
-      const changed = run(
-        db,
-        `UPDATE orders SET status = 'cancelled', cancelled_at = $now, cancel_reason = '超时未支付，系统自动取消'
-         WHERE id = $id AND status = 'pending_payment'`,
-        { id, now },
-      ).changes;
-      if (changed) restoreStock(db, id);
-    }
-  });
-}
-
-interface OrderRow {
-  id: number;
-  order_no: string;
-  status: OrderStatus;
-  goods_amount: number;
-  shipping_fee: number;
-  total_amount: number;
-  address: string;
-  remark: string;
-  pay_method: string | null;
-  cancel_reason: string | null;
-  created_at: string;
-  expires_at: string;
-  paid_at: string | null;
-  shipped_at: string | null;
-  completed_at: string | null;
-  cancelled_at: string | null;
-}
-
-interface OrderItemRow {
-  id: number;
-  order_id: number;
-  product_id: number;
-  sku_id: number;
-  title: string;
-  spec_text: string;
-  image: string;
-  price: number;
-  quantity: number;
-}
-
-const toOrderItem = (i: OrderItemRow) => ({
-  id: i.id,
-  productId: i.product_id,
-  skuId: i.sku_id,
-  title: i.title,
-  specText: i.spec_text,
-  image: i.image,
-  price: i.price,
-  quantity: i.quantity,
-});
-
-function toOrder(o: OrderRow, items: OrderItemRow[]) {
-  return {
-    id: o.id,
-    orderNo: o.order_no,
-    status: o.status,
-    goodsAmount: o.goods_amount,
-    shippingFee: o.shipping_fee,
-    totalAmount: o.total_amount,
-    totalQuantity: items.reduce((n, i) => n + i.quantity, 0),
-    address: parseJson<Omit<Address, 'id' | 'isDefault'> | null>(o.address, null),
-    remark: o.remark,
-    payMethod: o.pay_method,
-    cancelReason: o.cancel_reason,
-    createdAt: iso(o.created_at)!,
-    expiresAt: iso(o.expires_at)!,
-    paidAt: iso(o.paid_at),
-    shippedAt: iso(o.shipped_at),
-    completedAt: iso(o.completed_at),
-    cancelledAt: iso(o.cancelled_at),
-    items: items.map(toOrderItem),
-  };
-}
-
-export function ordersRouter(db: DB) {
+export function ordersRouter(db: DB, uploadDir: string) {
   const router = Router();
   router.use(requireAuth);
 
@@ -205,28 +103,7 @@ export function ordersRouter(db: DB) {
     return order;
   }
 
-  function orderResponse(order: OrderRow) {
-    const items = all<OrderItemRow>(db, 'SELECT * FROM order_items WHERE order_id = $id ORDER BY id', { id: order.id });
-    return toOrder(order, items);
-  }
-
-  /** 状态流转：仅当订单处于 from 状态时才更新，防止重复操作 */
-  function transition(userId: number, id: number, from: OrderStatus, set: string, params = {}, after?: () => void) {
-    const order = loadOrder(userId, id);
-    if (order.status !== from) {
-      throw conflict(order.status === 'cancelled' ? '订单已取消' : '订单状态已变化，请刷新后重试');
-    }
-    tx(db, () => {
-      const changed = run(db, `UPDATE orders SET ${set} WHERE id = $id AND status = $from`, {
-        id,
-        from,
-        ...params,
-      }).changes;
-      if (!changed) throw conflict('订单状态已变化，请刷新后重试');
-      after?.();
-    });
-    return orderResponse(loadOrder(userId, id));
-  }
+  const orderResponse = (order: OrderRow) => serializeOrders(db, [order])[0];
 
   router.post('/preview', (req, res) => {
     const userId = currentUserId(req);
@@ -340,19 +217,13 @@ export function ordersRouter(db: DB) {
     const where = query.status ? 'user_id = $userId AND status = $status' : 'user_id = $userId';
     const params: Params = query.status ? { userId, status: query.status } : { userId };
     const total = get<{ n: number }>(db, `SELECT COUNT(*) AS n FROM orders WHERE ${where}`, params)?.n ?? 0;
-    const orders = all<OrderRow>(db, `SELECT * FROM orders WHERE ${where} ORDER BY id DESC LIMIT $limit OFFSET $offset`, {
+    const rows = all<OrderRow>(db, `SELECT * FROM orders WHERE ${where} ORDER BY id DESC LIMIT $limit OFFSET $offset`, {
       ...params,
       limit: query.pageSize,
       offset: (query.page - 1) * query.pageSize,
     });
-    const items = orders.length
-      ? all<OrderItemRow>(
-          db,
-          `SELECT * FROM order_items WHERE order_id IN (${orders.map((o) => o.id).join(',')}) ORDER BY id`,
-        )
-      : [];
     res.json({
-      items: orders.map((o) => toOrder(o, items.filter((i) => i.order_id === o.id))),
+      items: serializeOrders(db, rows),
       total,
       page: query.page,
       pageSize: query.pageSize,
@@ -374,60 +245,77 @@ export function ordersRouter(db: DB) {
   });
 
   router.get('/:id', (req, res) => {
-    const order = loadOrder(currentUserId(req), parse(idParam, req.params.id));
-    res.json(orderResponse(order));
+    res.json(orderResponse(loadOrder(currentUserId(req), parse(idParam, req.params.id))));
   });
 
-  router.post('/:id/pay', (req, res) => {
+  /**
+   * 提交支付凭证：买家扫描商家收款码付款后，上传支付成功截图并留言，
+   * 订单进入“待确认”，由管理员核对到账后确认。
+   */
+  router.post('/:id/proof', (req, res) => {
     const userId = currentUserId(req);
     const id = parse(idParam, req.params.id);
-    const { method } = parse(z.object({ method: z.enum(['wechat', 'alipay', 'card']) }), req.body);
-    const order = transition(userId, id, 'pending_payment', 'status = $to, paid_at = $now, pay_method = $method', {
-      to: 'pending_shipment',
-      now: sqlTime(),
-      method,
-    }, () => {
-      // 支付成功后累计销量
-      run(
+    const body = parse(
+      z.object({
+        method: payMethodSchema,
+        image: z.string({ error: '请上传支付成功截图' }).min(1, '请上传支付成功截图'),
+        message: z.string().trim().max(200, '留言最多 200 个字').default(''),
+      }),
+      req.body,
+    );
+    const order = loadOrder(userId, id);
+    if (order.status !== 'pending_payment') {
+      throw conflict(order.status === 'cancelled' ? '订单已取消' : '该订单已提交过支付凭证');
+    }
+    if (!getQrCode(db, body.method)) throw badRequest('商家暂未开通该支付方式');
+
+    const file = saveImage(uploadDir, decodeImage(body.image, config.maxImageBytes));
+    try {
+      transitionOrder(
         db,
-        `UPDATE products SET sales = sales + (
-           SELECT SUM(quantity) FROM order_items oi WHERE oi.order_id = $id AND oi.product_id = products.id)
-         WHERE id IN (SELECT product_id FROM order_items WHERE order_id = $id)`,
-        { id },
+        order,
+        'pending_payment',
+        `status = 'pending_review', pay_method = $method, proof_image = $file, proof_message = $message,
+         proof_submitted_at = $now, reject_reason = NULL, reviewed_at = NULL`,
+        { method: body.method, file, message: body.message, now: sqlTime() },
       );
-    });
-    res.json(order);
+    } catch (err) {
+      removeImage(uploadDir, file);
+      throw err;
+    }
+    // 重新提交时删除上一次被驳回的截图
+    if (order.proof_image) removeImage(uploadDir, order.proof_image);
+    res.json(orderResponse(loadOrder(userId, id)));
+  });
+
+  // 买家查看自己提交的支付截图
+  router.get('/:id/proof', (req, res) => {
+    const order = loadOrder(currentUserId(req), parse(idParam, req.params.id));
+    sendImage(res, uploadDir, order.proof_image, 'private');
   });
 
   router.post('/:id/cancel', (req, res) => {
     const userId = currentUserId(req);
     const id = parse(idParam, req.params.id);
     const { reason } = parse(z.object({ reason: z.string().trim().max(50).default('用户主动取消') }), req.body ?? {});
-    const order = transition(
-      userId,
-      id,
+    const order = loadOrder(userId, id);
+    if (order.status === 'pending_review') throw conflict('已提交支付凭证，请联系客服处理');
+    transitionOrder(
+      db,
+      order,
       'pending_payment',
-      'status = $to, cancelled_at = $now, cancel_reason = $reason',
-      { to: 'cancelled', now: sqlTime(), reason },
+      `status = 'cancelled', cancelled_at = $now, cancel_reason = $reason`,
+      { now: sqlTime(), reason },
       () => restoreStock(db, id),
     );
-    res.json(order);
-  });
-
-  // 演示用：模拟商家发货。正式环境应放到商家后台并做权限控制。
-  router.post('/:id/ship', (req, res) => {
-    if (process.env.DEMO_MODE === 'false') throw new HttpError(403, '无权限操作', 'FORBIDDEN');
-    const userId = currentUserId(req);
-    const id = parse(idParam, req.params.id);
-    res.json(transition(userId, id, 'pending_shipment', 'status = $to, shipped_at = $now', { to: 'shipped', now: sqlTime() }));
+    res.json(orderResponse(loadOrder(userId, id)));
   });
 
   router.post('/:id/confirm', (req, res) => {
     const userId = currentUserId(req);
     const id = parse(idParam, req.params.id);
-    res.json(
-      transition(userId, id, 'shipped', 'status = $to, completed_at = $now', { to: 'completed', now: sqlTime() }),
-    );
+    transitionOrder(db, loadOrder(userId, id), 'shipped', `status = 'completed', completed_at = $now`, { now: sqlTime() });
+    res.json(orderResponse(loadOrder(userId, id)));
   });
 
   router.delete('/:id', (req, res) => {
@@ -441,6 +329,7 @@ export function ordersRouter(db: DB) {
       run(db, 'DELETE FROM order_items WHERE order_id = $id', { id });
       run(db, 'DELETE FROM orders WHERE id = $id AND user_id = $userId', { id, userId });
     });
+    removeImage(uploadDir, order.proof_image);
     res.status(204).end();
   });
 

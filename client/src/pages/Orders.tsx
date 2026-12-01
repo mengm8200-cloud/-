@@ -12,6 +12,7 @@ import { cx, ORDER_STATUS_TEXT, yuan } from '../utils';
 const TABS: { status?: OrderStatus; label: string }[] = [
   { label: '全部' },
   { status: 'pending_payment', label: '待付款' },
+  { status: 'pending_review', label: '待确认' },
   { status: 'pending_shipment', label: '待发货' },
   { status: 'shipped', label: '待收货' },
   { status: 'completed', label: '已完成' },

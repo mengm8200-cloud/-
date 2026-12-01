@@ -5,6 +5,9 @@ import { useCart } from '../store/cart';
 import type { Order } from '../types';
 import { confirmDialog, toast } from './Feedback';
 
+/** 买家在该状态下是否有可执行的操作（待确认、待发货时只需等待） */
+export const hasOrderActions = (order: Order) => order.status !== 'pending_review' && order.status !== 'pending_shipment';
+
 interface Props {
   order: Order;
   onChange: (order: Order) => void;
@@ -33,12 +36,6 @@ export function OrderActions({ order, onChange, onDeleted }: Props) {
       if (!(await confirmDialog({ title: '确定取消订单吗？', message: '取消后商品库存将被释放', confirmText: '取消订单', cancelText: '再想想', danger: true }))) return;
       onChange(await api.cancelOrder(order.id));
       toast('订单已取消');
-    });
-
-  const ship = () =>
-    run(async () => {
-      onChange(await api.shipOrder(order.id));
-      toast('商家已发货（演示）', 'success');
     });
 
   const confirmReceipt = () =>
@@ -72,10 +69,10 @@ export function OrderActions({ order, onChange, onDeleted }: Props) {
   const buttons: { label: string; onClick: () => void; primary?: boolean }[] = [];
   switch (order.status) {
     case 'pending_payment':
-      buttons.push({ label: '取消订单', onClick: cancel }, { label: '去支付', onClick: () => navigate(`/pay/${order.id}`), primary: true });
-      break;
-    case 'pending_shipment':
-      buttons.push({ label: '模拟发货', onClick: ship, primary: true });
+      buttons.push(
+        { label: '取消订单', onClick: cancel },
+        { label: order.rejectReason ? '重新提交' : '去支付', onClick: () => navigate(`/pay/${order.id}`), primary: true },
+      );
       break;
     case 'shipped':
       buttons.push({ label: '确认收货', onClick: confirmReceipt, primary: true });
@@ -86,6 +83,7 @@ export function OrderActions({ order, onChange, onDeleted }: Props) {
       break;
   }
 
+  if (!buttons.length) return null;
   return (
     <div className="order-actions">
       {buttons.map((b) => (

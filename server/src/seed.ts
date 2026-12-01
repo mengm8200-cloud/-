@@ -6,6 +6,8 @@ import { get, openDb, run, tx, type DB } from './db.js';
 import { banners, categories } from './seed-data.js';
 
 export const DEMO_USER = { phone: '13800138000', password: '123456', nickname: '拾光会员' };
+/** 演示管理员：仅在非生产环境自动创建。生产环境请用 npm run create-admin 创建 */
+export const DEMO_ADMIN = { phone: '13900139000', password: 'admin123', nickname: '管理员' };
 
 const yuanToFen = (yuan: number) => Math.round(yuan * 100);
 
@@ -123,6 +125,14 @@ export function seed(db: DB) {
        VALUES ($userId, '张三', '13800138000', '浙江省 杭州市 西湖区', '文三路 100 号 拾光大厦 8 楼', 1)`,
       { userId },
     );
+
+    if (process.env.NODE_ENV !== 'production') {
+      run(db, `INSERT INTO users (phone, nickname, password_hash, role) VALUES ($phone, $nickname, $hash, 'admin')`, {
+        phone: DEMO_ADMIN.phone,
+        nickname: DEMO_ADMIN.nickname,
+        hash: hashPassword(DEMO_ADMIN.password),
+      });
+    }
   });
 }
 
@@ -138,6 +148,9 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     seed(db);
     console.log(`演示数据已写入 ${config.dbFile}`);
     console.log(`演示账号：${DEMO_USER.phone} / ${DEMO_USER.password}`);
+    if (process.env.NODE_ENV !== 'production') {
+      console.log(`演示管理员：${DEMO_ADMIN.phone} / ${DEMO_ADMIN.password}`);
+    }
   }
   db.close();
 }

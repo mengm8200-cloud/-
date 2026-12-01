@@ -1,17 +1,37 @@
+import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import request from 'supertest';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app.js';
 import { get, openDb, run, type DB } from '../src/db.js';
-import { DEMO_USER, seed } from '../src/seed.js';
+import { DEMO_ADMIN, DEMO_USER, seed } from '../src/seed.js';
 
 let db: DB;
 let app: ReturnType<typeof createApp>;
 
+let uploadDir: string;
+
 beforeEach(() => {
   db = openDb(':memory:');
   seed(db);
-  app = createApp(db, { staticDir: '/nonexistent' });
+  uploadDir = mkdtempSync(join(tmpdir(), 'mall-test-'));
+  app = createApp(db, { staticDir: '/nonexistent', uploadDir });
 });
+
+afterEach(() => {
+  rmSync(uploadDir, { recursive: true, force: true });
+});
+
+/** 1×1 像素的 PNG */
+const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+
+const adminLogin = () => login(DEMO_ADMIN.phone, DEMO_ADMIN.password);
+
+/** 管理员上传微信收款码 */
+async function setupQrCode() {
+  await request(app).put('/api/admin/payment-settings/qrcodes/wechat').set(await adminLogin()).send({ image: PNG }).expect(200);
+}
 
 async function login(phone = DEMO_USER.phone, password = DEMO_USER.password) {
   const res = await request(app).post('/api/auth/login').send({ phone, password }).expect(200);
@@ -203,6 +223,12 @@ describe('订单', () => {
     return res.body;
   }
 
+  const submitProof = (headers: Record<string, string>, orderId: number, body: object = {}) =>
+    request(app)
+      .post(`/api/orders/${orderId}/proof`)
+      .set(headers)
+      .send({ method: 'wechat', image: PNG, message: '已付款，付款人张三', ...body });
+
   it('预览订单：满 99 包邮，否则收运费', async () => {
     const headers = await login();
     const cheap = get<{ id: number; price: number }>(db, 'SELECT id, price FROM skus WHERE price < 5000 AND stock > 0 LIMIT 1')!;
@@ -215,40 +241,143 @@ describe('订单', () => {
     expect(big.shippingFee).toBe(0);
   });
 
-  it('从购物车下单：扣减库存、清理购物车；支付后累计销量', async () => {
+  it('完整流程：下单 → 提交支付截图 → 管理员确认 → 发货 → 确认收货', async () => {
+    await setupQrCode();
     const headers = await login();
+    const admin = await adminLogin();
     const sku = pickSku();
     const sales = get<{ sales: number }>(db, 'SELECT sales FROM products WHERE id = $id', { id: sku.product_id })!.sales;
     await request(app).post('/api/cart').set(headers).send({ skuId: sku.id, quantity: 2 }).expect(201);
 
     const order = await createOrder(headers, [{ skuId: sku.id, quantity: 2 }], true);
     expect(order.status).toBe('pending_payment');
-    expect(order.items[0].quantity).toBe(2);
     expect(order.address.name).toBe('张三');
-    expect(order.remark).toBe('请尽快发货');
     expect(stockOf(sku.id)).toBe(sku.stock - 2);
     expect((await request(app).get('/api/cart/count').set(headers)).body.count).toBe(0);
 
-    const paid = (await request(app).post(`/api/orders/${order.id}/pay`).set(headers).send({ method: 'wechat' }).expect(200)).body;
-    expect(paid.status).toBe('pending_shipment');
-    expect(paid.paidAt).toBeTruthy();
-    expect(get<{ sales: number }>(db, 'SELECT sales FROM products WHERE id = $id', { id: sku.product_id })!.sales).toBe(sales + 2);
+    // 买家提交支付凭证
+    const submitted = (await submitProof(headers, order.id).expect(200)).body;
+    expect(submitted.status).toBe('pending_review');
+    expect(submitted.hasProof).toBe(true);
+    expect(submitted.proofMessage).toBe('已付款，付款人张三');
+    expect(submitted.payMethod).toBe('wechat');
+    const deadline = new Date(submitted.reviewDeadline).getTime() - new Date(submitted.proofSubmittedAt).getTime();
+    expect(deadline).toBe(24 * 3600_000);
+    expect(submitted.paidAt).toBeNull();
 
-    // 重复支付会被拒绝
-    await request(app).post(`/api/orders/${order.id}/pay`).set(headers).send({ method: 'wechat' }).expect(409);
-    // 已支付订单不可取消
+    // 待确认期间：不能重复提交、不能自行取消、未确认前不计销量
+    await submitProof(headers, order.id).expect(409);
     await request(app).post(`/api/orders/${order.id}/cancel`).set(headers).expect(409);
+    expect(get<{ sales: number }>(db, 'SELECT sales FROM products WHERE id = $id', { id: sku.product_id })!.sales).toBe(sales);
 
-    const shipped = (await request(app).post(`/api/orders/${order.id}/ship`).set(headers).expect(200)).body;
+    // 管理员看到待确认订单（含买家信息）
+    const stats = (await request(app).get('/api/admin/stats').set(admin).expect(200)).body;
+    expect(stats.pendingReview).toBe(1);
+    expect(stats.overdueReview).toBe(0);
+    const reviewList = (await request(app).get('/api/admin/orders?status=pending_review').set(admin).expect(200)).body;
+    expect(reviewList.items[0].id).toBe(order.id);
+    expect(reviewList.items[0].user.phone).toBe(DEMO_USER.phone);
+
+    // 管理员确认收款 → 购买成功
+    const approved = (await request(app).post(`/api/admin/orders/${order.id}/approve`).set(admin).expect(200)).body;
+    expect(approved.status).toBe('pending_shipment');
+    expect(approved.paidAt).toBeTruthy();
+    expect(get<{ sales: number }>(db, 'SELECT sales FROM products WHERE id = $id', { id: sku.product_id })!.sales).toBe(sales + 2);
+    await request(app).post(`/api/admin/orders/${order.id}/approve`).set(admin).expect(409);
+
+    // 发货只能由管理员操作
+    await request(app).post(`/api/orders/${order.id}/ship`).set(headers).expect(404);
+    const shipped = (await request(app).post(`/api/admin/orders/${order.id}/ship`).set(admin).expect(200)).body;
     expect(shipped.status).toBe('shipped');
+
     const done = (await request(app).post(`/api/orders/${order.id}/confirm`).set(headers).expect(200)).body;
     expect(done.status).toBe('completed');
 
-    const stats = (await request(app).get('/api/orders/stats').set(headers)).body;
-    expect(stats.completed).toBe(1);
-
     await request(app).delete(`/api/orders/${order.id}`).set(headers).expect(204);
     await request(app).get(`/api/orders/${order.id}`).set(headers).expect(404);
+    expect(readdirSync(uploadDir).length).toBe(1); // 订单删除后截图一并删除，只剩收款码
+  });
+
+  it('管理员驳回凭证：订单回到待付款，买家可重新提交', async () => {
+    await setupQrCode();
+    const headers = await login();
+    const admin = await adminLogin();
+    const order = await createOrder(headers, [{ skuId: pickSku().id, quantity: 1 }]);
+    await submitProof(headers, order.id).expect(200);
+
+    await request(app).post(`/api/admin/orders/${order.id}/reject`).set(admin).send({ reason: '' }).expect(400);
+    const rejected = (await request(app).post(`/api/admin/orders/${order.id}/reject`).set(admin).send({ reason: '金额不符' }).expect(200)).body;
+    expect(rejected.status).toBe('pending_payment');
+    expect(rejected.rejectReason).toBe('金额不符');
+    // 给买家 24 小时重新提交
+    expect(new Date(rejected.expiresAt).getTime() - Date.now()).toBeGreaterThan(23 * 3600_000);
+
+    const resubmitted = (await submitProof(headers, order.id, { message: '已补款' }).expect(200)).body;
+    expect(resubmitted.status).toBe('pending_review');
+    expect(resubmitted.rejectReason).toBeNull();
+    expect(readdirSync(uploadDir).length).toBe(2); // 收款码 + 最新一张截图，旧截图已删除
+  });
+
+  it('校验支付凭证：未开通的支付方式、非图片内容、缺少截图', async () => {
+    const headers = await login();
+    const order = await createOrder(headers, [{ skuId: pickSku().id, quantity: 1 }]);
+    const noQr = await submitProof(headers, order.id).expect(400);
+    expect(noQr.body.error.message).toContain('暂未开通');
+
+    await setupQrCode();
+    await submitProof(headers, order.id, { method: 'alipay' }).expect(400);
+    const svg = `data:image/svg+xml;base64,${Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>').toString('base64')}`;
+    const bad = await submitProof(headers, order.id, { image: svg }).expect(400);
+    expect(bad.body.error.message).toContain('PNG');
+    await submitProof(headers, order.id, { image: 'not-a-data-url' }).expect(400);
+    await submitProof(headers, order.id, { image: undefined }).expect(400);
+    expect(get<{ status: string }>(db, 'SELECT status FROM orders WHERE id = $id', { id: order.id })!.status).toBe('pending_payment');
+  });
+
+  it('支付截图仅本人和管理员可见', async () => {
+    await setupQrCode();
+    const headers = await login();
+    const order = await createOrder(headers, [{ skuId: pickSku().id, quantity: 1 }]);
+    await submitProof(headers, order.id).expect(200);
+
+    const own = await request(app).get(`/api/orders/${order.id}/proof`).set(headers).expect(200);
+    expect(own.headers['content-type']).toBe('image/png');
+    expect(own.headers['cache-control']).toContain('no-store');
+    await request(app).get(`/api/admin/orders/${order.id}/proof`).set(await adminLogin()).expect(200);
+
+    const other = await registerUser('13400000000');
+    await request(app).get(`/api/orders/${order.id}/proof`).set(other).expect(404);
+    await request(app).get(`/api/admin/orders/${order.id}/proof`).set(other).expect(403);
+    await request(app).get(`/api/orders/${order.id}/proof`).expect(401);
+  });
+
+  it('管理接口需要管理员权限', async () => {
+    const user = await login();
+    await request(app).get('/api/admin/stats').expect(401);
+    await request(app).get('/api/admin/stats').set(user).expect(403);
+    await request(app).put('/api/admin/payment-settings/qrcodes/wechat').set(user).send({ image: PNG }).expect(403);
+    expect((await request(app).get('/api/auth/me').set(await adminLogin())).body.role).toBe('admin');
+    expect((await request(app).get('/api/auth/me').set(user)).body.role).toBe('user');
+  });
+
+  it('收款码：上传、对外展示、更换与删除', async () => {
+    const admin = await adminLogin();
+    expect((await request(app).get('/api/payment/methods').expect(200)).body).toEqual([]);
+    await request(app).get('/api/payment/qrcodes/wechat').expect(404);
+
+    await setupQrCode();
+    const methods = (await request(app).get('/api/payment/methods').expect(200)).body;
+    expect(methods).toHaveLength(1);
+    expect(methods[0]).toMatchObject({ method: 'wechat', name: '微信支付' });
+    const img = await request(app).get('/api/payment/qrcodes/wechat').expect(200);
+    expect(img.headers['content-type']).toBe('image/png');
+
+    await request(app).put('/api/admin/payment-settings/qrcodes/wechat').set(admin).send({ image: PNG }).expect(200);
+    expect(readdirSync(uploadDir)).toHaveLength(1); // 更换后旧图删除
+
+    await request(app).delete('/api/admin/payment-settings/qrcodes/wechat').set(admin).expect(200);
+    expect((await request(app).get('/api/payment/methods')).body).toEqual([]);
+    expect(readdirSync(uploadDir)).toHaveLength(0);
   });
 
   it('取消订单会释放库存', async () => {
@@ -260,19 +389,29 @@ describe('订单', () => {
     const cancelled = (await request(app).post(`/api/orders/${order.id}/cancel`).set(headers).expect(200)).body;
     expect(cancelled.status).toBe('cancelled');
     expect(stockOf(sku.id)).toBe(sku.stock);
-    await request(app).post(`/api/orders/${order.id}/pay`).set(headers).send({ method: 'alipay' }).expect(409);
+    await setupQrCode();
+    await submitProof(headers, order.id).expect(409);
   });
 
-  it('超时未支付的订单自动取消并释放库存', async () => {
+  it('超时未付款自动取消；已提交凭证的订单不会被自动取消', async () => {
+    await setupQrCode();
     const headers = await login();
     const sku = pickSku();
-    const order = await createOrder(headers, [{ skuId: sku.id, quantity: 1 }]);
-    run(db, "UPDATE orders SET expires_at = '2000-01-01 00:00:00' WHERE id = $id", { id: order.id });
+    const unpaid = await createOrder(headers, [{ skuId: sku.id, quantity: 1 }]);
+    const reviewing = await createOrder(headers, [{ skuId: sku.id, quantity: 1 }]);
+    await submitProof(headers, reviewing.id).expect(200);
+    run(db, "UPDATE orders SET expires_at = '2000-01-01 00:00:00'");
 
     const list = (await request(app).get('/api/orders?status=cancelled').set(headers).expect(200)).body;
-    expect(list.items.map((o: { id: number }) => o.id)).toContain(order.id);
+    expect(list.items.map((o: { id: number }) => o.id)).toEqual([unpaid.id]);
     expect(list.items[0].cancelReason).toContain('超时');
-    expect(stockOf(sku.id)).toBe(sku.stock);
+    expect((await request(app).get(`/api/orders/${reviewing.id}`).set(headers)).body.status).toBe('pending_review');
+    expect(stockOf(sku.id)).toBe(sku.stock - 1);
+
+    // 超过 24 小时仍未确认的，在管理端标记为超时，但不会自动取消
+    run(db, "UPDATE orders SET proof_submitted_at = '2000-01-01 00:00:00' WHERE id = $id", { id: reviewing.id });
+    const stats = (await request(app).get('/api/admin/stats').set(await adminLogin())).body;
+    expect(stats.overdueReview).toBe(1);
   });
 
   it('库存不足时整单回滚', async () => {

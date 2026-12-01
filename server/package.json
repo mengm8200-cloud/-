@@ -8,6 +8,7 @@
     "build": "tsc -p tsconfig.build.json",
     "start": "node --disable-warning=ExperimentalWarning dist/index.js",
     "seed": "tsx --disable-warning=ExperimentalWarning src/seed.ts --reset",
+    "create-admin": "tsx --disable-warning=ExperimentalWarning src/create-admin.ts",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },

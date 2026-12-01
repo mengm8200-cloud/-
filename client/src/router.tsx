@@ -3,6 +3,9 @@ import { createBrowserRouter, Navigate, Outlet, ScrollRestoration, useLocation }
 import { DialogHost, Empty, PageLoading, ToastHost } from './components/Feedback';
 import { TabBar } from './components/Layout';
 import AddressEdit from './pages/AddressEdit';
+import AdminHome from './pages/admin/AdminHome';
+import AdminOrder from './pages/admin/AdminOrder';
+import AdminPayment from './pages/admin/AdminPayment';
 import Addresses from './pages/Addresses';
 import Cart from './pages/Cart';
 import Category from './pages/Category';
@@ -55,7 +58,17 @@ export function RequireAuth({ children }: { children: ReactNode }) {
   return children;
 }
 
+/** 仅管理员可访问 */
+function RequireAdmin({ children }: { children: ReactNode }) {
+  const { user } = useAuth();
+  if (user && user.role !== 'admin') {
+    return <Empty icon="🔒" title="没有访问权限" desc="该页面仅管理员可用" />;
+  }
+  return <RequireAuth>{children}</RequireAuth>;
+}
+
 const auth = (node: ReactNode) => <RequireAuth>{node}</RequireAuth>;
+const admin = (node: ReactNode) => <RequireAdmin>{node}</RequireAdmin>;
 
 export const router = createBrowserRouter([
   {
@@ -83,6 +96,9 @@ export const router = createBrowserRouter([
       { path: '/addresses/:id/edit', element: auth(<AddressEdit />) },
       { path: '/favorites', element: auth(<Favorites />) },
       { path: '/settings', element: auth(<Settings />) },
+      { path: '/admin', element: admin(<AdminHome />) },
+      { path: '/admin/orders/:id', element: admin(<AdminOrder />) },
+      { path: '/admin/payment', element: admin(<AdminPayment />) },
       {
         path: '*',
         element: (
