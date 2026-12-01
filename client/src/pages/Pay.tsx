@@ -57,6 +57,7 @@ export default function Pay() {
   const submit = async () => {
     if (!current) return;
     if (!image) return toast('请先上传支付成功截图');
+    if (!message.trim()) return toast('请填写给管理员的留言');
     setSubmitting(true);
     try {
       await api.submitPaymentProof(order.id, { method: current.method, image, message: message.trim() });
@@ -125,14 +126,14 @@ export default function Pay() {
 
           <section className="card pay-step">
             <h2 className="pay-step__title">
-              <span className="pay-step__no">2</span> 上传支付成功截图
+              <span className="pay-step__no">2</span> 上传支付成功截图<small className="required">（必填）</small>
             </h2>
             <ImagePicker value={image} onChange={setImage} label="上传截图" hint="请上传显示付款金额、时间的支付成功页面截图" />
           </section>
 
           <section className="card pay-step">
             <h2 className="pay-step__title">
-              <span className="pay-step__no">3</span> 给管理员留言<small>（选填）</small>
+              <span className="pay-step__no">3</span> 给管理员留言<small className="required">（必填）</small>
             </h2>
             <textarea
               className="textarea"
@@ -147,15 +148,21 @@ export default function Pay() {
           <p className="pay__notice">提交后，管理员将在 24 小时内核对到账并确认，确认后即购买成功。</p>
 
           <BottomBar>
-            <button className="btn btn--primary btn--block btn--lg" onClick={submit} disabled={submitting || !image}>
+            <button
+              className="btn btn--primary btn--block btn--lg"
+              onClick={submit}
+              disabled={submitting || !image || !message.trim()}
+            >
               {submitting ? (
                 <>
                   <Spinner size={18} /> 提交中…
                 </>
-              ) : image ? (
-                '我已付款，提交凭证'
-              ) : (
+              ) : !image ? (
                 '请先上传支付截图'
+              ) : !message.trim() ? (
+                '请填写留言'
+              ) : (
+                '我已付款，提交凭证'
               )}
             </button>
           </BottomBar>

@@ -2657,6 +2657,10 @@ p {
   font-weight: 400;
 }
 
+.pay-step__title small.required {
+  color: var(--price);
+}
+
 .pay-step__no {
   display: grid;
   flex: none;

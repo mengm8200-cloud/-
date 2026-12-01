@@ -250,7 +250,7 @@ export function ordersRouter(db: DB, uploadDir: string, notifier: Notifier) {
   });
 
   /**
-   * 提交支付凭证：买家扫描商家收款码付款后，上传支付成功截图并留言，
+   * 提交支付凭证：买家扫描商家收款码付款后，上传支付成功截图并留言（两者均必填），
    * 订单进入“待确认”，由管理员核对到账后确认。
    */
   router.post('/:id/proof', (req, res) => {
@@ -260,7 +260,7 @@ export function ordersRouter(db: DB, uploadDir: string, notifier: Notifier) {
       z.object({
         method: payMethodSchema,
         image: z.string({ error: '请上传支付成功截图' }).min(1, '请上传支付成功截图'),
-        message: z.string().trim().max(200, '留言最多 200 个字').default(''),
+        message: z.string({ error: '请填写留言' }).trim().min(1, '请填写留言').max(200, '留言最多 200 个字'),
       }),
       req.body,
     );

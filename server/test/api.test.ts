@@ -331,7 +331,7 @@ describe('订单', () => {
     expect(readdirSync(uploadDir).length).toBe(2); // 收款码 + 最新一张截图，旧截图已删除
   });
 
-  it('校验支付凭证：未开通的支付方式、非图片内容、缺少截图', async () => {
+  it('校验支付凭证：未开通的支付方式、非图片内容、截图和留言必填', async () => {
     const headers = await login();
     const order = await createOrder(headers, [{ skuId: pickSku().id, quantity: 1 }]);
     const noQr = await submitProof(headers, order.id).expect(400);
@@ -344,6 +344,11 @@ describe('订单', () => {
     expect(bad.body.error.message).toContain('PNG');
     await submitProof(headers, order.id, { image: 'not-a-data-url' }).expect(400);
     await submitProof(headers, order.id, { image: undefined }).expect(400);
+    // 留言必填
+    const noMessage = await submitProof(headers, order.id, { message: undefined }).expect(400);
+    expect(noMessage.body.error.message).toContain('请填写留言');
+    await submitProof(headers, order.id, { message: '   ' }).expect(400);
+    await submitProof(headers, order.id, { message: 'x'.repeat(201) }).expect(400);
     expect(get<{ status: string }>(db, 'SELECT status FROM orders WHERE id = $id', { id: order.id })!.status).toBe('pending_payment');
   });
 
@@ -469,7 +474,7 @@ describe('短信通知', () => {
         .send({ addressId: address.id, items: [{ skuId: pickSku().id, quantity: 1 }] })
         .expect(201)
     ).body;
-    await request(app).post(`/api/orders/${order.id}/proof`).set(headers).send({ method: 'wechat', image: PNG }).expect(200);
+    await request(app).post(`/api/orders/${order.id}/proof`).set(headers).send({ method: 'wechat', image: PNG, message: '已付款' }).expect(200);
     return order;
   }
 
