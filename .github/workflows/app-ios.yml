@@ -1,0 +1,243 @@
+# 打包 iOS App，并在配置好 Apple 开发者账号后签名上传到 TestFlight。
+#
+# 服务器地址：手动运行时填写的 server_url ＞ client/app.config.json 的 serverUrl。
+# 都没有填写时只做编译检查。
+#
+# TestFlight 上传所需的仓库 Secrets（Settings → Secrets and variables → Actions）：
+#   ASC_KEY_ID       App Store Connect API 密钥 ID
+#   ASC_ISSUER_ID    App Store Connect API Issuer ID
+#   ASC_PRIVATE_KEY  AuthKey_XXXXXXXXXX.p8 文件的完整内容
+#   APPLE_TEAM_ID    10 位 Apple 开发者团队 ID
+# 另需先在 App Store Connect 中创建套装 ID 为 com.shiguang.mall 的 App。
+#
+# 每次运行还会在 iPhone 模拟器中连接一个临时的商城服务器（演示数据）启动 App 并截图，
+# 截图作为构建产物上传，便于在没有 Mac 的情况下检查界面。
+name: App · iOS
+
+on:
+  push:
+    branches: [main, "claude/**"]
+    paths:
+      - "client/**"
+      - "package-lock.json"
+      - ".github/workflows/app-ios.yml"
+  workflow_dispatch:
+    inputs:
+      server_url:
+        description: "服务器地址，如 https://shop.example.com（留空则使用 client/app.config.json）"
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: app-ios-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build, screenshot and upload
+    runs-on: macos-26
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      # ---------- 模拟器截图：连接本机临时服务器 ----------
+      - name: Start a demo server
+        run: |
+          npm run build -w server
+          DB_FILE="$RUNNER_TEMP/demo.db" UPLOAD_DIR="$RUNNER_TEMP/uploads" PORT=3001 \
+            nohup node --disable-warning=ExperimentalWarning server/dist/index.js > "$RUNNER_TEMP/server.log" 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://localhost:3001/api/health && break; sleep 1; done
+          curl -sf http://localhost:3001/api/health
+
+      - name: Sync app (demo server)
+        working-directory: client
+        env:
+          APP_SERVER_URL: http://localhost:3001
+          ALLOW_LOCAL_HTTP: "1"
+        run: node scripts/app-sync.mjs ios
+
+      - name: Pick a simulator
+        id: sim
+        run: |
+          udid=$(xcrun simctl list devices available -j | python3 -c '
+          import json, re, sys
+          devices = json.load(sys.stdin)["devices"]
+          def version(runtime):
+              return [int(n) for n in re.findall(r"\d+", runtime.rsplit(".", 1)[-1])]
+          runtimes = sorted((r for r in devices if "iOS" in r and devices[r]), key=version, reverse=True)
+          preferred = ["iPhone 17 Pro", "iPhone 17", "iPhone 16 Pro", "iPhone 16"]
+          for runtime in runtimes:
+              phones = [d for d in devices[runtime] if d["name"].startswith("iPhone")]
+              for name in preferred:
+                  for d in phones:
+                      if d["name"] == name:
+                          print(d["udid"]); sys.exit()
+              if phones:
+                  print(phones[0]["udid"]); sys.exit()
+          sys.exit("no iPhone simulator available")
+          ')
+          echo "udid=$udid" >> "$GITHUB_OUTPUT"
+          xcrun simctl list devices available | grep "$udid"
+
+      - name: Build for the simulator
+        working-directory: client/ios/App
+        run: |
+          xcodebuild build \
+            -project App.xcodeproj \
+            -scheme App \
+            -configuration Debug \
+            -destination "platform=iOS Simulator,id=${{ steps.sim.outputs.udid }}" \
+            -derivedDataPath "$RUNNER_TEMP/derived" \
+            -quiet \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Launch in the simulator and take screenshots
+        env:
+          UDID: ${{ steps.sim.outputs.udid }}
+        run: |
+          app="$RUNNER_TEMP/derived/Build/Products/Debug-iphonesimulator/App.app"
+          shots="$RUNNER_TEMP/screenshots"
+          mkdir -p "$shots"
+          xcrun simctl boot "$UDID"
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl status_bar "$UDID" override --time "9:41" --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3
+          xcrun simctl install "$UDID" "$app"
+          xcrun simctl launch "$UDID" com.shiguang.mall -AppleLanguages "(zh-Hans)" -AppleLocale zh_CN
+          # 等待首页从临时服务器加载商品
+          sleep 25
+          xcrun simctl io "$UDID" screenshot "$shots/ios-home.png"
+          ls -la "$shots"
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-screenshots
+          path: ${{ runner.temp }}/screenshots
+          if-no-files-found: ignore
+          retention-days: 14
+
+      # ---------- 正式构建 ----------
+      - name: Resolve server URL
+        id: url
+        env:
+          INPUT_URL: ${{ inputs.server_url }}
+        run: |
+          url="$INPUT_URL"
+          [ -n "$url" ] || url=$(node -p "require('./client/app.config.json').serverUrl || ''")
+          if [ -z "$url" ]; then
+            url="https://shop.example.com"
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::未配置服务器地址，只做编译检查，不会上传 TestFlight"
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "App 将连接：$url"
+
+      - name: Sync app (release server)
+        working-directory: client
+        env:
+          APP_SERVER_URL: ${{ steps.url.outputs.url }}
+        run: node scripts/app-sync.mjs ios
+
+      # 不签名归档；签名在导出时使用云端管理的发布证书完成，证书无需存放在构建机上
+      - name: Archive
+        working-directory: client/ios/App
+        run: |
+          xcodebuild archive \
+            -project App.xcodeproj \
+            -scheme App \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$RUNNER_TEMP/App.xcarchive" \
+            -quiet \
+            CURRENT_PROJECT_VERSION="$(date -u +%Y%m%d%H%M)" \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Check signing secrets
+        id: signing
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          missing=()
+          [ -n "$ASC_KEY_ID" ] || missing+=(ASC_KEY_ID)
+          [ -n "$ASC_ISSUER_ID" ] || missing+=(ASC_ISSUER_ID)
+          [ -n "$ASC_PRIVATE_KEY" ] || missing+=(ASC_PRIVATE_KEY)
+          [ -n "$APPLE_TEAM_ID" ] || missing+=(APPLE_TEAM_ID)
+          if [ "${{ steps.url.outputs.configured }}" != "true" ]; then
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::编译成功。未配置服务器地址，跳过 TestFlight 上传"
+          elif [ "${#missing[@]}" -eq 0 ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::编译成功，跳过 TestFlight 上传。缺少 Secrets：${missing[*]}"
+          fi
+
+      - name: Sign and upload to TestFlight
+        if: steps.signing.outputs.ready == 'true'
+        working-directory: client/ios
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_PRIVATE_KEY: ${{ secrets.ASC_PRIVATE_KEY }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          trim() { printf '%s' "$1" | tr -d '[:space:]'; }
+          key_id=$(trim "$ASC_KEY_ID")
+          issuer_id=$(trim "$ASC_ISSUER_ID")
+          team_id=$(trim "$APPLE_TEAM_ID")
+
+          key_dir="$RUNNER_TEMP/asc"
+          mkdir -p "$key_dir"
+          key_path="$key_dir/AuthKey_${key_id}.p8"
+          # 重建 PEM 格式，兼容粘贴时丢失换行的情况
+          body=$(printf '%s' "$ASC_PRIVATE_KEY" \
+            | sed -e 's/-----BEGIN PRIVATE KEY-----//' -e 's/-----END PRIVATE KEY-----//' \
+            | tr -d '[:space:]')
+          {
+            echo '-----BEGIN PRIVATE KEY-----'
+            printf '%s\n' "$body" | fold -w 64
+            echo '-----END PRIVATE KEY-----'
+          } > "$key_path"
+          chmod 600 "$key_path"
+          if ! openssl pkey -in "$key_path" -noout 2>/dev/null; then
+            echo "::error::ASC_PRIVATE_KEY 不是有效的 .p8 密钥，请粘贴 AuthKey_XXXXXXXXXX.p8 文件的完整内容"
+            exit 1
+          fi
+
+          options="$RUNNER_TEMP/ExportOptions.plist"
+          cp ExportOptions.plist "$options"
+          plutil -insert teamID -string "$team_id" "$options"
+
+          xcodebuild -exportArchive \
+            -archivePath "$RUNNER_TEMP/App.xcarchive" \
+            -exportOptionsPlist "$options" \
+            -exportPath "$RUNNER_TEMP/export" \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$key_path" \
+            -authenticationKeyID "$key_id" \
+            -authenticationKeyIssuerID "$issuer_id"
+
+      - name: Remove API key
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/asc"

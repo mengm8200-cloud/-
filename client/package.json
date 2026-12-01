@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
     "app:sync": "node scripts/app-sync.mjs",
-    "app:apk": "node scripts/app-sync.mjs && cd android && ./gradlew assembleRelease"
+    "app:apk": "node scripts/app-sync.mjs android && cd android && ./gradlew assembleRelease",
+    "app:ios": "node scripts/app-sync.mjs ios && npx cap open ios"
   },
   "dependencies": {
     "@capacitor/app": "^8.1.2",
@@ -21,6 +22,7 @@
   "devDependencies": {
     "@capacitor/android": "^8.6.3",
     "@capacitor/cli": "^8.6.3",
+    "@capacitor/ios": "^8.6.3",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",

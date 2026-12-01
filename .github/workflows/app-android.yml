@@ -1,0 +1,121 @@
+# 打包 Android 安装包（APK）。
+#
+# 服务器地址：手动运行时填写的 server_url ＞ client/app.config.json 的 serverUrl。
+# 都没有填写时会生成连接 https://shop.example.com 的“测试包”，仅用于检查能否编译。
+#
+# 正式签名（可选，Settings → Secrets and variables → Actions 中添加）：
+#   ANDROID_KEYSTORE_BASE64    签名密钥库文件（.jks）的 base64 内容
+#   ANDROID_KEYSTORE_PASSWORD  密钥库密码
+#   ANDROID_KEY_ALIAS          密钥别名
+#   ANDROID_KEY_PASSWORD       密钥密码
+# 未配置时使用调试签名：可以安装测试，但不能上架应用商店，也无法覆盖升级正式签名的版本。
+name: App · Android
+
+on:
+  push:
+    branches: [main, "claude/**"]
+    paths:
+      - "client/**"
+      - "package-lock.json"
+      - ".github/workflows/app-android.yml"
+  workflow_dispatch:
+    inputs:
+      server_url:
+        description: "服务器地址，如 https://shop.example.com（留空则使用 client/app.config.json）"
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: app-android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    name: Build APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Resolve server URL
+        id: url
+        env:
+          INPUT_URL: ${{ inputs.server_url }}
+        run: |
+          url="$INPUT_URL"
+          [ -n "$url" ] || url=$(node -p "require('./client/app.config.json').serverUrl || ''")
+          if [ -z "$url" ]; then
+            url="https://shop.example.com"
+            echo "kind=test" >> "$GITHUB_OUTPUT"
+            echo "::warning::未配置服务器地址，生成的是测试包（连接 $url，无法正常使用）"
+          else
+            echo "kind=release" >> "$GITHUB_OUTPUT"
+          fi
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+          echo "App 将连接：$url"
+
+      - name: Configure release signing
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
+            printf '%s' "$KEYSTORE_BASE64" | base64 -d > client/android/release.jks
+            {
+              echo "storeFile=release.jks"
+              echo "storePassword=$KEYSTORE_PASSWORD"
+              echo "keyAlias=$KEY_ALIAS"
+              echo "keyPassword=$KEY_PASSWORD"
+            } > client/android/keystore.properties
+            echo "使用正式签名"
+          else
+            echo "::warning::未配置 Android 签名密钥，使用调试签名（可安装测试，不能上架）"
+          fi
+
+      - name: Build web assets and sync
+        working-directory: client
+        env:
+          APP_SERVER_URL: ${{ steps.url.outputs.url }}
+        run: node scripts/app-sync.mjs android
+
+      - name: Build APK
+        working-directory: client/android
+        run: ./gradlew assembleRelease --no-daemon --stacktrace
+
+      - name: Rename APK
+        id: apk
+        run: |
+          version=$(sed -n 's/.*versionName "\(.*\)".*/\1/p' client/android/app/build.gradle)
+          name="shiguang-mall-android-v${version}-${{ steps.url.outputs.kind }}.apk"
+          mkdir -p dist-apk
+          cp client/android/app/build/outputs/apk/release/app-release.apk "dist-apk/$name"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+          ls -la dist-apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.apk.outputs.name }}
+          path: dist-apk/${{ steps.apk.outputs.name }}
+          retention-days: 30
+
+      - name: Remove signing key
+        if: always()
+        run: rm -f client/android/release.jks client/android/keystore.properties

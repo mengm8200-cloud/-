@@ -20,7 +20,8 @@
     "typecheck": "npm run typecheck -w server && npm run typecheck -w client",
     "app:sync": "npm run app:sync -w client",
     "app:apk": "npm run app:apk -w client",
-    "package": "node scripts/package-server.mjs"
+    "package": "node scripts/package-server.mjs",
+    "app:ios": "npm run app:ios -w client"
   },
   "devDependencies": {
     "concurrently": "^10.0.7"

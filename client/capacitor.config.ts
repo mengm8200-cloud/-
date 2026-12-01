@@ -1,8 +1,7 @@
 import type { CapacitorConfig } from '@capacitor/cli';
 
 /**
- * 手机 App 配置。打包步骤见 docs/app.md：
- *   APP_SERVER_URL=https://你的域名 npm run app:apk
+ * 手机 App（Android / iOS）配置。服务器地址填在 app.config.json，打包步骤见 docs/app.md。
  */
 const config: CapacitorConfig = {
   // 应用包名：发布后不可更改，可按需换成自己的（如 com.yourname.mall）
