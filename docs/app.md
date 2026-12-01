@@ -8,12 +8,14 @@ iOS App     ─┼──HTTPS──►  你的服务器（https://你的域名�
 手机浏览器   ─┘            （商城 + 管理后台）
 ```
 
+<img src="screenshots/app/ios-home.jpg" alt="iOS 模拟器中运行的拾光商城" width="260" align="right">
+
 **不需要自己的 Mac 或安卓开发环境**：仓库里配置了 GitHub Actions 云端打包，推送代码后自动构建：
 
 | 平台 | 工作流 | 产物 |
 | --- | --- | --- |
 | Android | `.github/workflows/app-android.yml` | APK 安装包（在运行页面的 Artifacts 下载） |
-| iOS | `.github/workflows/app-ios.yml` | 上传到 TestFlight（配置 Apple 账号后），另附模拟器截图 |
+| iOS | `.github/workflows/app-ios.yml` | 上传到 TestFlight（配置 Apple 账号后）；每次构建还会在 iPhone 模拟器中运行 App 并截图到 `docs/screenshots/app/`（右图） |
 
 ## 第 1 步：填写服务器地址（两个平台共用）
 
