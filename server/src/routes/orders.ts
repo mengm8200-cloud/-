@@ -232,7 +232,8 @@ export function ordersRouter(db: DB) {
     const userId = currentUserId(req);
     const body = parse(z.object({ items: itemsSchema, addressId: idParam.optional() }), req.body);
     const checkout = buildCheckout(db, body.items);
-    const address = body.addressId ? findAddress(db, userId, body.addressId) : findDefaultAddress(db, userId);
+    // 指定的地址不存在（如已删除）时回退到默认地址
+    const address = (body.addressId && findAddress(db, userId, body.addressId)) || findDefaultAddress(db, userId);
     res.json({
       items: checkout.lines,
       goodsAmount: checkout.goodsAmount,

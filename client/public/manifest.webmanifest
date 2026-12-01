@@ -1,0 +1,15 @@
+{
+  "name": "拾光商城",
+  "short_name": "拾光商城",
+  "description": "好物优选，品质生活",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f5f6f8",
+  "theme_color": "#ff5a3c",
+  "lang": "zh-CN",
+  "icons": [
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}
