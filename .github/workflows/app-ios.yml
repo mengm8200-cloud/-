@@ -118,10 +118,22 @@ jobs:
           xcrun simctl bootstatus "$UDID" -b
           xcrun simctl status_bar "$UDID" override --time "9:41" --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3
           xcrun simctl install "$UDID" "$app"
-          xcrun simctl launch "$UDID" com.shiguang.mall -AppleLanguages "(zh-Hans)" -AppleLocale zh_CN
-          # 等待首页从临时服务器加载商品
-          sleep 25
+          # --console-pty 把 App 的输出（含 Capacitor 转发的网页 console 日志与报错）写入文件
+          console="$RUNNER_TEMP/app-console.log"
+          xcrun simctl launch --console-pty "$UDID" com.shiguang.mall -AppleLanguages "(zh-Hans)" -AppleLocale zh_CN > "$console" 2>&1 &
+          # 等待网页加载完成（CI 模拟器首次启动较慢，最多等 120 秒）
+          waited=0
+          until grep -q "WebView loaded" "$console" 2>/dev/null; do
+            sleep 2; waited=$((waited + 2))
+            if [ "$waited" -ge 120 ]; then echo "::warning::120 秒内未检测到 WebView loaded"; break; fi
+          done
+          echo "WebView 加载用时约 ${waited}s"
+          # 再等首页数据从临时服务器加载完成
+          sleep 12
           xcrun simctl io "$UDID" screenshot "$shots/ios-home.png"
+          echo "----- App 日志（Capacitor / 网页 console） -----"
+          grep -E "⚡️|error|Error|ERROR|WebView|Loading app" "$console" | head -80 || true
+          echo "-----------------------------------------------"
           ls -la "$shots"
 
       - name: Commit screenshots
