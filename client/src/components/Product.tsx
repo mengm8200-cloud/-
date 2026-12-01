@@ -1,6 +1,6 @@
 import { useCallback, type ReactNode } from 'react';
 import { Link } from 'react-router';
-import { api } from '../api';
+import { api, assetUrl } from '../api';
 import { useInfinite } from '../hooks';
 import type { ProductSummary } from '../types';
 import { cx, formatSales, yuanShort } from '../utils';
@@ -107,7 +107,7 @@ export function Checkbox({
 }
 
 export function ProductImage({ src, alt, className }: { src: string; alt: string; className?: string }) {
-  return <img className={cx('product-image', className)} src={src} alt={alt} loading="lazy" decoding="async" />;
+  return <img className={cx('product-image', className)} src={assetUrl(src)} alt={alt} loading="lazy" decoding="async" />;
 }
 
 /** 双列瀑布流卡片 */

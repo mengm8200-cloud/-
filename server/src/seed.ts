@@ -112,21 +112,22 @@ export function seed(db: DB) {
       );
     });
 
-    const userId = Number(
-      run(db, 'INSERT INTO users (phone, nickname, password_hash) VALUES ($phone, $nickname, $hash)', {
-        phone: DEMO_USER.phone,
-        nickname: DEMO_USER.nickname,
-        hash: hashPassword(DEMO_USER.password),
-      }).lastInsertRowid,
-    );
-    run(
-      db,
-      `INSERT INTO addresses (user_id, name, phone, region, detail, is_default)
-       VALUES ($userId, '张三', '13800138000', '浙江省 杭州市 西湖区', '文三路 100 号 拾光大厦 8 楼', 1)`,
-      { userId },
-    );
-
+    // 演示账号的密码是公开的，生产环境不创建
     if (process.env.NODE_ENV !== 'production') {
+      const userId = Number(
+        run(db, 'INSERT INTO users (phone, nickname, password_hash) VALUES ($phone, $nickname, $hash)', {
+          phone: DEMO_USER.phone,
+          nickname: DEMO_USER.nickname,
+          hash: hashPassword(DEMO_USER.password),
+        }).lastInsertRowid,
+      );
+      run(
+        db,
+        `INSERT INTO addresses (user_id, name, phone, region, detail, is_default)
+         VALUES ($userId, '张三', '13800138000', '浙江省 杭州市 西湖区', '文三路 100 号 拾光大厦 8 楼', 1)`,
+        { userId },
+      );
+
       run(db, `INSERT INTO users (phone, nickname, password_hash, role) VALUES ($phone, $nickname, $hash, 'admin')`, {
         phone: DEMO_ADMIN.phone,
         nickname: DEMO_ADMIN.nickname,
@@ -147,8 +148,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   } else {
     seed(db);
     console.log(`演示数据已写入 ${config.dbFile}`);
-    console.log(`演示账号：${DEMO_USER.phone} / ${DEMO_USER.password}`);
     if (process.env.NODE_ENV !== 'production') {
+      console.log(`演示账号：${DEMO_USER.phone} / ${DEMO_USER.password}`);
       console.log(`演示管理员：${DEMO_ADMIN.phone} / ${DEMO_ADMIN.password}`);
     }
   }

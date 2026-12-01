@@ -23,6 +23,15 @@ import { storage } from './utils';
 
 const TOKEN_KEY = 'mall.token';
 
+/**
+ * 后端地址。网页版与后端同域部署，留空即可；
+ * 手机 App 打包时通过 VITE_API_BASE 指定，如 https://shop.example.com
+ */
+export const API_BASE = ((import.meta.env.VITE_API_BASE as string | undefined) ?? '').replace(/\/+$/, '');
+
+/** 服务器返回的相对地址（/api/...）转为可直接加载的地址 */
+export const assetUrl = (url: string) => (url.startsWith('/api/') ? API_BASE + url : url);
+
 export class ApiError extends Error {
   constructor(
     public status: number,
@@ -50,7 +59,7 @@ async function send(method: string, path: string, body?: unknown): Promise<Respo
 
   let res: Response;
   try {
-    res = await fetch(`/api${path}`, {
+    res = await fetch(`${API_BASE}/api${path}`, {
       method,
       headers,
       body: body === undefined ? undefined : JSON.stringify(body),

@@ -91,6 +91,15 @@ export function DialogHost() {
 
   useEffect(() => {
     if (req?.input) inputRef.current?.focus();
+    if (!req) return;
+    // Esc / 安卓返回键关闭对话框
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      req.resolve(req.input ? null : false);
+      setReq(null);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
   }, [req]);
 
   if (!req) return null;

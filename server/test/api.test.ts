@@ -119,6 +119,23 @@ describe('商品目录', () => {
     await request(app).get('/api/images/products/9999-0.svg').expect(404);
   });
 
+  it('允许手机 App 跨域调用 API，其他来源不放行', async () => {
+    const pre = await request(app)
+      .options('/api/cart')
+      .set('Origin', 'https://localhost')
+      .set('Access-Control-Request-Method', 'POST')
+      .set('Access-Control-Request-Headers', 'authorization,content-type')
+      .expect(204);
+    expect(pre.headers['access-control-allow-origin']).toBe('https://localhost');
+    expect(pre.headers['access-control-allow-headers']).toContain('Authorization');
+
+    const ios = await request(app).get('/api/categories').set('Origin', 'capacitor://localhost').expect(200);
+    expect(ios.headers['access-control-allow-origin']).toBe('capacitor://localhost');
+
+    const evil = await request(app).get('/api/categories').set('Origin', 'https://evil.example').expect(200);
+    expect(evil.headers['access-control-allow-origin']).toBeUndefined();
+  });
+
   it('未知接口返回 404 JSON', async () => {
     const res = await request(app).get('/api/nope').expect(404);
     expect(res.body.error.code).toBe('NOT_FOUND');

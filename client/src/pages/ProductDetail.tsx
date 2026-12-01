@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
-import { api, errorMessage } from '../api';
+import { api, assetUrl, errorMessage } from '../api';
 import { ErrorState, PageLoading, toast } from '../components/Feedback';
 import { Icon } from '../components/Icon';
 import { BottomBar, NavBar } from '../components/Layout';
@@ -104,7 +104,7 @@ export default function ProductDetail() {
           onScroll={(e) => setImageIndex(Math.round(e.currentTarget.scrollLeft / e.currentTarget.clientWidth))}
         >
           {product.images.map((src, i) => (
-            <img key={src} src={src} alt={`${product.title} 图${i + 1}`} className="gallery__image" />
+            <img key={src} src={assetUrl(src)} alt={`${product.title} 图${i + 1}`} className="gallery__image" />
           ))}
         </div>
         <span className="gallery__indicator">
@@ -179,7 +179,7 @@ export default function ProductDetail() {
           <p key={i}>{line}</p>
         ))}
         {product.images.map((src) => (
-          <img key={src} src={src} alt="" loading="lazy" />
+          <img key={src} src={assetUrl(src)} alt="" loading="lazy" />
         ))}
       </section>
 

@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Navigate, useNavigate, useParams } from 'react-router';
-import { api, errorMessage } from '../api';
+import { api, assetUrl, errorMessage } from '../api';
 import { confirmDialog, Empty, ErrorState, PageLoading, Spinner, toast } from '../components/Feedback';
 import { Icon } from '../components/Icon';
 import { ImagePicker, ZoomImage } from '../components/Images';
 import { BottomBar, NavBar } from '../components/Layout';
 import { Price } from '../components/Product';
 import { useAsync, useCountdown } from '../hooks';
+import { isApp } from '../native';
 import type { PayMethod } from '../types';
 import { cx, formatCountdown, PAY_APP_NAME, yuan } from '../utils';
 
@@ -112,14 +113,25 @@ export default function Pay() {
             )}
             {current?.qrcodeUrl && (
               <div className="qrcode">
-                <ZoomImage className="qrcode__image" src={current.qrcodeUrl} alt={`${current.name}收款码`} />
+                <ZoomImage className="qrcode__image" src={assetUrl(current.qrcodeUrl)} alt={`${current.name}收款码`} />
                 <p className="qrcode__amount">
                   请使用{PAY_APP_NAME[current.method]}扫码，付款 <b>¥{yuan(order.totalAmount)}</b>
                 </p>
-                <p className="qrcode__tip">付款金额须与订单金额一致。用本机付款可先保存收款码，再在{PAY_APP_NAME[current.method]}“扫一扫”中从相册识别。</p>
-                <a className="btn btn--outline btn--sm" href={current.qrcodeUrl} download={`收款码-${current.name}.png`}>
-                  保存收款码
-                </a>
+                {isApp ? (
+                  // App 内无法直接下载图片：引导截屏后到微信 / 支付宝相册识别
+                  <p className="qrcode__tip">
+                    付款金额须与订单金额一致。用本机付款请先截屏，再打开{PAY_APP_NAME[current.method]}“扫一扫”，从相册选择截图识别。
+                  </p>
+                ) : (
+                  <>
+                    <p className="qrcode__tip">
+                      付款金额须与订单金额一致。用本机付款可先保存收款码，再在{PAY_APP_NAME[current.method]}“扫一扫”中从相册识别。
+                    </p>
+                    <a className="btn btn--outline btn--sm" href={current.qrcodeUrl} download={`收款码-${current.name}.png`}>
+                      保存收款码
+                    </a>
+                  </>
+                )}
               </div>
             )}
           </section>

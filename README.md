@@ -2,7 +2,7 @@
 
 一个移动端优先的全栈商城 App：React 前端 + Node.js 后端 + SQLite 数据库，开箱即用，自带演示数据。
 
-可直接在手机浏览器中使用，也支持“添加到主屏幕”以 App 形式打开（PWA）。
+可直接在手机浏览器中使用（支持“添加到主屏幕”），也可以打包成 Android / iOS App（见 [docs/app.md](docs/app.md)）。
 
 ![拾光商城截图：首页、商品详情、购物车、扫码付款、待确认订单、管理后台](docs/screenshots/overview.png)
 
@@ -21,6 +21,7 @@
 | 我的 | 登录注册、订单角标、收藏、收货地址管理、修改昵称、退出登录 |
 | 管理后台 | 待确认收款列表（显示剩余确认时间，超 24 小时标红）、查看截图与留言、确认收款 / 驳回、发货、收款码设置、短信通知 |
 | 短信提醒 | 买家提交付款截图后，自动给管理员发短信（支持阿里云 / 腾讯云短信） |
+| 手机 App | Capacitor 打包的 Android / iOS 应用，连接你的服务器；安卓返回键、App 内付款引导等已适配 |
 
 ## 收款流程（收款码 + 人工确认）
 
@@ -66,6 +67,7 @@
 ## 技术栈
 
 - **前端**（`client/`）：React 19、React Router、TypeScript、Vite；手写 CSS，无 UI 库依赖
+- **App**（`client/android/`）：Capacitor 8，复用同一套前端代码
 - **后端**（`server/`）：Express 5、Zod 参数校验、Node.js 内置 `node:sqlite`（无需编译原生模块）
 - **测试**：Vitest + Supertest，覆盖账号、购物车、地址、订单状态流转、库存扣减与回滚、越权访问等
 
@@ -95,10 +97,16 @@ npm run dev
 | `npm start` | 生产模式启动（后端同时托管前端构建产物，端口 3001） |
 | `npm run seed` | 删除数据库并重新写入演示数据 |
 | `npm run create-admin -- <手机号> <密码>` | 创建管理员，或把已有账号设为管理员并重置密码 |
+| `npm run package` | 生成服务器部署包 `release/mall-server-v*.tar.gz`（含依赖，服务器只需装 Node.js） |
+| `APP_SERVER_URL=https://域名 npm run app:apk` | 打包 Android 安装包（需 Android SDK，见 docs/app.md） |
 
 ### 生产部署
 
-商城和管理后台是**同一个程序、同一个网址**，需要部署在一台云服务器上，顾客和管理员都通过浏览器访问（也可添加到手机主屏幕）。完整步骤（购买服务器、域名备案、HTTPS、常驻运行、备份）见 **[docs/deploy.md](docs/deploy.md)**。简要流程：
+商城和管理后台是**同一个程序、同一个网址**，需要部署在一台云服务器上，顾客和管理员都通过浏览器或 App 访问。
+
+**推荐使用部署包**：运行 `npm run package` 生成 `release/mall-server-v*.tar.gz`，上传到服务器解压，按包内《部署说明.md》操作即可（服务器上无需构建和安装依赖）。
+
+也可以直接在服务器上用源码部署，完整步骤（购买服务器、域名备案、HTTPS、常驻运行、备份）见 **[docs/deploy.md](docs/deploy.md)**。简要流程：
 
 ```bash
 npm ci && npm run build
@@ -123,7 +131,10 @@ npm start                   # 建议用 PM2 常驻运行
 ## 目录结构
 
 ```
-├── client/                 前端
+├── client/                 前端（网页版 + App 共用）
+│   ├── android/            Android 原生工程（Capacitor）
+│   ├── capacitor.config.ts App 配置（包名、名称）
+│   ├── scripts/app-sync.mjs 构建 App 用前端并同步到原生工程
 │   ├── public/             图标、PWA manifest
 │   └── src/
 │       ├── api.ts          接口封装（自动携带 token，401 时退出登录）
@@ -133,6 +144,7 @@ npm start                   # 建议用 PM2 常驻运行
 │       ├── components/     通用组件（导航栏、标签栏、商品卡片、规格选择、弹窗、Toast…）
 │       ├── pages/          页面（admin/ 为管理后台）
 │       └── styles.css      全局样式
+├── scripts/                部署包生成脚本与包内文件（部署说明、PM2、Nginx 示例）
 └── server/                 后端
     ├── src/
     │   ├── app.ts          Express 应用（API + 托管前端）
@@ -183,12 +195,13 @@ npm start                   # 建议用 PM2 常驻运行
 
 ## 上线前还需要做的
 
-这是一个可运行的完整演示，接入真实业务前建议补齐：
+接入真实业务前建议补齐：
+
+- **商品管理（最优先）**：目前商品是 40 件演示数据，还没有在后台上架 / 编辑商品、上传商品图片、改库存的功能
 
 - **买家通知**：目前只通知管理员；可再申请模板，在确认收款、驳回、发货时短信通知买家
 - **自动收款**：订单量大以后，可申请微信支付 / 支付宝商户号，以支付平台的回调自动确认到账，省去人工核对
-- **商品图片**：目前由后端按 emoji 生成 SVG 占位图，替换为对象存储 / CDN 上的真实图片即可（`products` 表增加图片字段）
-- **商家后台**：已有收款确认与发货；商品上下架、库存管理、物流单号等可继续补充
+- **商家后台**：已有收款确认、发货、收款码、短信；物流单号、数据统计等可继续补充
 - **登录安全**：短信验证码登录、登录接口限流
-- **原生 App**：如需上架应用商店，可用 Capacitor 将前端打包为 iOS / Android 应用
+- **App 上架**：国内安卓商店需软件著作权与 App 备案，App Store 需 Apple 开发者账号（见 docs/app.md）
 - **数据库**：用户量增长后可迁移到 PostgreSQL / MySQL（SQL 均为标准写法，迁移成本低）

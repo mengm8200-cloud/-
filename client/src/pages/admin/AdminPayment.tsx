@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { api, errorMessage } from '../../api';
+import { api, assetUrl, errorMessage } from '../../api';
 import { confirmDialog, ErrorState, PageLoading, Spinner, toast } from '../../components/Feedback';
 import { Icon } from '../../components/Icon';
 import { ZoomImage } from '../../components/Images';
@@ -70,7 +70,7 @@ function QrCodeCard({ info, onChange }: { info: PaymentMethodInfo; onChange: (li
       </div>
       <div className="qr-setting__body">
         {info.qrcodeUrl ? (
-          <ZoomImage className="qr-setting__image" src={info.qrcodeUrl} alt={`${info.name}收款码`} />
+          <ZoomImage className="qr-setting__image" src={assetUrl(info.qrcodeUrl)} alt={`${info.name}收款码`} />
         ) : (
           <div className="qr-setting__image qr-setting__image--empty">
             <Icon name="wallet" size={28} />
