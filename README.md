@@ -21,7 +21,7 @@
 | 我的 | 登录注册、订单角标、收藏、收货地址管理、修改昵称、退出登录 |
 | 管理后台 | 待确认收款列表（显示剩余确认时间，超 24 小时标红）、查看截图与留言、确认收款 / 驳回、发货、收款码设置、短信通知 |
 | 短信提醒 | 买家提交付款截图后，自动给管理员发短信（支持阿里云 / 腾讯云短信） |
-| 手机 App | Capacitor 打包的 Android / iOS 应用，连接你的服务器；安卓返回键、App 内付款引导等已适配 |
+| 手机 App | Android + iOS（Capacitor），连接你的服务器；GitHub Actions 云端打包 APK 和 TestFlight，无需 Mac |
 
 ## 收款流程（收款码 + 人工确认）
 
@@ -67,7 +67,7 @@
 ## 技术栈
 
 - **前端**（`client/`）：React 19、React Router、TypeScript、Vite；手写 CSS，无 UI 库依赖
-- **App**（`client/android/`）：Capacitor 8，复用同一套前端代码
+- **App**（`client/android/`、`client/ios/`）：Capacitor 8，复用同一套前端代码；`.github/workflows/` 云端打包
 - **后端**（`server/`）：Express 5、Zod 参数校验、Node.js 内置 `node:sqlite`（无需编译原生模块）
 - **测试**：Vitest + Supertest，覆盖账号、购物车、地址、订单状态流转、库存扣减与回滚、越权访问等
 
@@ -98,7 +98,7 @@ npm run dev
 | `npm run seed` | 删除数据库并重新写入演示数据 |
 | `npm run create-admin -- <手机号> <密码>` | 创建管理员，或把已有账号设为管理员并重置密码 |
 | `npm run package` | 生成服务器部署包 `release/mall-server-v*.tar.gz`（含依赖，服务器只需装 Node.js） |
-| `APP_SERVER_URL=https://域名 npm run app:apk` | 打包 Android 安装包（需 Android SDK，见 docs/app.md） |
+| `npm run app:apk` / `npm run app:ios` | 在本机打包 Android / 打开 iOS 工程（需 Android SDK / Mac + Xcode）；推荐用云端打包，见 docs/app.md |
 
 ### 生产部署
 
@@ -133,6 +133,8 @@ npm start                   # 建议用 PM2 常驻运行
 ```
 ├── client/                 前端（网页版 + App 共用）
 │   ├── android/            Android 原生工程（Capacitor）
+│   ├── ios/                iOS 原生工程（Capacitor）
+│   ├── app.config.json     App 连接的服务器地址
 │   ├── capacitor.config.ts App 配置（包名、名称）
 │   ├── scripts/app-sync.mjs 构建 App 用前端并同步到原生工程
 │   ├── public/             图标、PWA manifest
@@ -144,6 +146,7 @@ npm start                   # 建议用 PM2 常驻运行
 │       ├── components/     通用组件（导航栏、标签栏、商品卡片、规格选择、弹窗、Toast…）
 │       ├── pages/          页面（admin/ 为管理后台）
 │       └── styles.css      全局样式
+├── .github/workflows/      云端打包 Android APK / iOS TestFlight
 ├── scripts/                部署包生成脚本与包内文件（部署说明、PM2、Nginx 示例）
 └── server/                 后端
     ├── src/

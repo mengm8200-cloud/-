@@ -11,7 +11,7 @@
 # 另需先在 App Store Connect 中创建套装 ID 为 com.shiguang.mall 的 App。
 #
 # 每次运行还会在 iPhone 模拟器中连接一个临时的商城服务器（演示数据）启动 App 并截图，
-# 截图作为构建产物上传，便于在没有 Mac 的情况下检查界面。
+# 截图提交到 docs/screenshots/app/，便于在没有 Mac 的情况下检查界面。
 name: App · iOS
 
 on:
@@ -28,7 +28,7 @@ on:
         required: false
 
 permissions:
-  contents: read
+  contents: write # 提交模拟器截图
 
 concurrency:
   group: app-ios-${{ github.ref }}
@@ -124,13 +124,21 @@ jobs:
           xcrun simctl io "$UDID" screenshot "$shots/ios-home.png"
           ls -la "$shots"
 
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: ios-screenshots
-          path: ${{ runner.temp }}/screenshots
-          if-no-files-found: ignore
-          retention-days: 14
+      - name: Commit screenshots
+        if: github.event_name == 'push'
+        run: |
+          mkdir -p docs/screenshots/app
+          sips -s format jpeg -s formatOptions 75 --resampleWidth 600 \
+            "$RUNNER_TEMP/screenshots/ios-home.png" --out docs/screenshots/app/ios-home.jpg >/dev/null
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/screenshots/app
+          if git diff --cached --quiet; then
+            echo "截图没有变化"
+          else
+            git commit -m "chore: 更新 iOS 模拟器截图 [skip ci]"
+            git pull --rebase origin "${GITHUB_REF_NAME}" && git push origin "HEAD:${GITHUB_REF_NAME}"
+          fi
 
       # ---------- 正式构建 ----------
       - name: Resolve server URL
